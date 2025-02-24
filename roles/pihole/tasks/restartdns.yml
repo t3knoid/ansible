@@ -1,7 +1,21 @@
 ---
 
-- name: Restart DNS
-  ansible.builtin.command: pihole restartdns
-  become: true
-  delegate_to: "{{ pihole_api_host }}"
-  run_once: true
+- name: Include get_pihole_sid.yml tasks
+  ansible.builtin.include_tasks: get_pihole_sid.yml
+
+- name: Call Pi-hole restartdns api
+  no_log: false
+  ansible.builtin.uri:
+    url: "http://{{ pihole_api_host }}/api/action/restartdns"
+    method: POST
+    headers:
+      sid: "{{ pihole_sid }}"
+    return_content: true
+    status_code: [200,401]
+  register: result
+  delegate_to: localhost
+  changed_when: result.status ==  200
+
+- name: Show restart command result
+  ansible.builtin.debug:
+    var: result.json.status
