@@ -2,7 +2,8 @@
 
 - name: Install Python3 Environment
   hosts: vms, synology
-  gather_facts: false
+  gather_facts: true
+  become: true
   tasks:
     - name: Import venv.yml from python3 role
       ansible.builtin.import_role:
