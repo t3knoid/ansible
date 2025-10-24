@@ -1,0 +1,14 @@
+---
+
+- name: Stop sabnzbd
+  hosts: sabnzbd
+  become: true
+  gather_facts: true
+  roles:
+    - global
+
+  tasks:
+    - name: Import sabnzbd_setup role stop task
+      ansible.builtin.import_role:
+        name: sabnzbd_setup
+        tasks_from: stop

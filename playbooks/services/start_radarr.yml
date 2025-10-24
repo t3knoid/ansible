@@ -8,7 +8,7 @@
     - global
 
   tasks:
-    - name: Import radarr_setup role database task
+    - name: Import radarr_setup role start task
       ansible.builtin.import_role:
         name: radarr_setup
         tasks_from: start
