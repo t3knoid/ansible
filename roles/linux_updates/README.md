@@ -1,28 +1,35 @@
-linux_updates
-=========
+# 🛠️ Role: `linux_updates`
 
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Ansible >= 2.9](https://img.shields.io/badge/ansible-%3E%3D%202.9-green.svg)
+![Platforms: Debian | Ubuntu](https://img.shields.io/badge/platforms-Debian%20|%20Ubuntu-orange.svg)
+
+## 📖 Overview
 The linux role contains tasks related to updating Linux updates.
 
-Requirements
-------------
+## 📋 Requirements
+- Minimum Ansible version: `2.9`
+- Supported on: `Debian` (buster, bullseye)
+- Supported on: `Ubuntu` (noble)
 
-None
+## ⚙️ Defaults
+_No default variables found._
 
-Role Variables
---------------
+## 📦 Vars
+_No constant variables found._
 
-None
+## 📑 Tasks
+- Include specific operating system update task file
 
-Dependencies
-------------
+## 🔔 Handlers
+_No handlers defined._
 
-None
+## 🔗 Dependencies
+_No dependencies listed._
 
-Example Playbook
-----------------
-
-- hosts: vms,linux
-  become: true
+## 🚀 Example Usage
+```yaml
+- hosts: all
   roles:
-    - linux_updates
-
+    - role: linux_updates
+```
