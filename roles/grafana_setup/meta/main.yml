@@ -1,6 +1,7 @@
 ---
 galaxy_info:
   author: Frank Refol
+  role_name: grafana_setup
   description: Install and configure Grafana on Debian/Ubuntu
   license: MIT
   min_ansible_version: "2.9"

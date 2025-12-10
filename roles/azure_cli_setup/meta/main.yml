@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Frank
-  description: Install Microsoft Azure CLI
+  description: Installs Microsoft Azure CLI
   license: MIT
   min_ansible_version: "2.9"
   role_name: azure_cli_setup

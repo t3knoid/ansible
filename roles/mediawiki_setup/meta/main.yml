@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: mediawiki_setup
   author: Frank Refol
-  description: Install and configure mediawiki_setup_version.
+  description: Installs and configures MediaWiki on Ubuntu systems.
   license: MIT
   min_ansible_version: "2.9"
   platforms:

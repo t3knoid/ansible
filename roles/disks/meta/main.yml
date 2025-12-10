@@ -1,7 +1,10 @@
 ---
 galaxy_info:
   author: Frank Refol
-  description: Removes mounts from fstab that is associated with a none existing device. Prepares an attached disk by formatting and mounting to a defined mountpoint.
+  role_name: disks
+  description: >
+    Prepares an attached disk by formatting and mounting to a defined mountpoint.
+    Removes mounts from fstab that is associated with a none existing device.
   license: MIT
   min_ansible_version: "2.9"
   platforms:

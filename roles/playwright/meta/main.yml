@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   role_name: playwright
-  author: Francis Refol
+  author: Frank Refol
   description: Installs playwright.
   license: MIT
   min_ansible_version: "2.9"

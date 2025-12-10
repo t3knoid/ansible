@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  author: Frank Refol
+  role_name: mongodb_setup
+  description: Installs [MongoDB](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-ubuntu/).
+  license: MIT
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - "22.04"
+        - "24.04"
+    - name: Debian
+      versions:
+        - "11"
+        - "12"
+dependencies:
+  - role: java_setup
