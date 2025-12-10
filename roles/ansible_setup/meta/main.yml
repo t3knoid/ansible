@@ -1,6 +1,6 @@
 ---
 galaxy_info:
-  role_name: global
+  role_name: ansible_setup
   author: Francis Refol
   description: Provides tasks to install and configure Ansible on a control node.
   license: MIT
