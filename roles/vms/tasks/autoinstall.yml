@@ -2,6 +2,7 @@
 
 - name: Add second cd-rom drive for cloud-init.iso
   community.proxmox.proxmox_disk:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"
@@ -21,6 +22,7 @@
 # Assumes that the iso image is located in the local storage
 - name: Mount cloud-init.iso image
   community.proxmox.proxmox_disk:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"
@@ -32,6 +34,7 @@
 
 - name: Start VM
   community.proxmox.proxmox_kvm:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"
@@ -91,6 +94,7 @@
 
 - name: Remove cd-rom containing cloud-init.iso
   community.proxmox.proxmox_disk:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"
