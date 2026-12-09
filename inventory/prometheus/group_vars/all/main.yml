@@ -68,7 +68,7 @@ rproxy_setup_sites:
     oauth2_proxy_metrics_port: 9107
     enable: true
 
-prometheus_setup_version: 3.6.0
+prometheus_setup_version: 3.16.0
 alertmanager_setup_version: 0.30.1
 
 # Inventory-driven Blackbox Exporter probe targets for web services.

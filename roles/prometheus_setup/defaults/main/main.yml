@@ -1,5 +1,5 @@
 ---
-prometheus_setup_version: 3.6.0
+prometheus_setup_version: 3.16.0
 prometheus_setup_check_update: true
 prometheus_setup_update_health_url: "http://127.0.0.1:9090/api/v1/status/buildinfo"
 prometheus_setup_update_check_script_path: /usr/local/bin/check_prometheus_update.sh
