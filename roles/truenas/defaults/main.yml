@@ -125,7 +125,12 @@ truenas_ad: {}
 #     share_type: SMB          # GENERIC | SMB | MULTIPROTOCOL | APPS (create only)
 #     compression: LZ4
 #     quota: 1099511627776
+#     uid: 3000                # optional: owner of /mnt/<name> (numeric, local id)
+#     gid: 3000                # optional: group of /mnt/<name>; set with filesystem.chown,
+#                              # which keeps the dataset's ACL, and verified afterwards
 truenas_datasets: []
+# Dataset keys handled by the role itself, never sent to pool.dataset.create/update.
+truenas_dataset_ownership_keys: [uid, gid]
 truenas_dataset_create_only_keys:
   - name
   - type

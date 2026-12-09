@@ -1,0 +1,6 @@
+---
+- name: Restart MagyarTV
+  ansible.builtin.systemd:
+    name: magyartv
+    state: restarted
+    daemon_reload: true

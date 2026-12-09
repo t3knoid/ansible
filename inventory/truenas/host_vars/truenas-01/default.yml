@@ -18,6 +18,7 @@ truenas_groups:
   - { name: backup_user, gid: 3000 }
   - { name: incoming, gid: 3001 }
   - { name: proxmox, gid: 3002 }
+  - { name: magyartv, gid: 3003 }
 
 truenas_admin:
   username: admin
@@ -96,6 +97,20 @@ truenas_users:
     group_create: false
     group: proxmox
     groups: [proxmox]
+    shell: /usr/sbin/nologin
+    ssh_password_enabled: false
+    home: /var/empty
+  # Matches the magyartv service account (users_list in inventory/magyartv) so the
+  # NFS recordings share is writable from magyartv-0.
+  - username: magyartv
+    uid: 3003
+    full_name: MagyarTV Service
+    random_password: true
+    password_disabled: false
+    smb: false
+    group_create: false
+    group: magyartv
+    groups: [magyartv]
     shell: /usr/sbin/nologin
     ssh_password_enabled: false
     home: /var/empty
@@ -197,6 +212,8 @@ truenas_datasets:
   - { name: Data/tvshows, share_type: MULTIPROTOCOL, compression: LZ4 }
   - { name: Data/isos, share_type: MULTIPROTOCOL, compression: LZ4 }
   - { name: Data/vms, share_type: MULTIPROTOCOL, compression: LZ4 }
+  # uid/gid 3003 = local magyartv account; MagyarTV writes recordings over NFS.
+  - { name: Data/recordings, share_type: MULTIPROTOCOL, compression: LZ4, uid: 3003, gid: 3003 }
 
 truenas_smb_shares:
   - name: books
@@ -289,6 +306,12 @@ truenas_smb_shares:
     comment: TV Shows directory for media files
     options:
       purpose: MULTIPROTOCOL_SHARE
+  - name: recordings
+    path: /mnt/Data/recordings
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Use for recording live TV
+    options:
+      purpose: MULTIPROTOCOL_SHARE
 
 truenas_nfs_shares:
   - path: /mnt/Data/backups_ex
@@ -344,6 +367,12 @@ truenas_nfs_shares:
     networks: []
   - path: /mnt/Data/tvshows
     maproot_user: root
+    networks: []
+  # Root squash: no maproot user/group, so root on NFS clients is mapped to nobody
+  # and cannot change ownership of the dataset (MagyarTV writes as uid 3003).
+  - path: /mnt/Data/recordings
+    maproot_user: null
+    maproot_group: null
     networks: []
 
 truenas_services:

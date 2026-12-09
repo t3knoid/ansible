@@ -1,0 +1,68 @@
+---
+# Git ref (branch or commit) of https://github.com/t3knoid/MagyarTV to deploy.
+# The repository's tags (1.0.0.x) belong to the legacy .NET app and have no
+# pyproject.toml; the Python app lives on master. Pin a master commit for repeatable
+# deploys, or set "master" to follow upstream on every run.
+magyartv_setup_version: "bed062a6c672f8978e446db845e3a1873d2d9940"
+magyartv_setup_repo_url: "https://github.com/t3knoid/MagyarTV.git"
+
+# Service account. The users role creates it from the users_list entry whose
+# username is magyartv_setup_user; group, uid, gid and home are read from that entry.
+magyartv_setup_user: magyartv
+magyartv_setup_user_entry: >-
+  {{ users_list | default([]) | selectattr('username', 'equalto', magyartv_setup_user) | first | default({}) }}
+magyartv_setup_group: "{{ magyartv_setup_user_entry.group | default(magyartv_setup_user) }}"
+magyartv_setup_uid: "{{ magyartv_setup_user_entry.uid | default('') }}"
+
+# Paths
+magyartv_setup_install_dir: /opt/magyartv
+magyartv_setup_venv_dir: "{{ magyartv_setup_install_dir }}/.venv"
+magyartv_setup_config_dir: /etc/magyartv
+magyartv_setup_env_file: "{{ magyartv_setup_config_dir }}/magyartv.env"
+magyartv_setup_data_dir: "{{ magyartv_setup_user_entry.home | default('/var/lib/magyartv') }}"
+# Point this at {{ magyartv_setup_config_dir }}/channels.yaml if you maintain your own list.
+magyartv_setup_channels_file: "{{ magyartv_setup_install_dir }}/channels.yaml"
+# Defaults to the first fstab_mounts mount point (the NFS recordings share), else
+# empty, which means <data dir>/recordings. A separate path must already be mounted
+# and writable by the service user; it is added to ReadWritePaths= and
+# RequiresMountsFor= in the unit.
+magyartv_setup_recordings_dir: >-
+  {{ (fstab_mounts | default([]) | map(attribute='mount_point') | first) | default('', true) }}
+magyartv_setup_ffmpeg_path: /usr/bin/ffmpeg
+
+# Packages and Python. The interpreter is the one the python3 role manages
+# (python3_version); the app gets its own virtualenv, separate from the
+# python3_venv_folder that Ansible runs from.
+magyartv_setup_python_version: "{{ python3_version | default('3') }}"
+magyartv_setup_python: "/usr/bin/python{{ magyartv_setup_python_version }}"
+magyartv_setup_python_min_version: "3.12"
+magyartv_setup_packages:
+  - git
+  - "python{{ magyartv_setup_python_version }}"
+  - "python{{ magyartv_setup_python_version }}-venv"
+  - ffmpeg
+
+# Recording schedules use the server's local time.
+magyartv_setup_timezone: "{{ global_timezone | default('America/New_York') }}"
+
+# Listener. Use 127.0.0.1 if only a reverse proxy on the same machine should reach it.
+magyartv_setup_host: "0.0.0.0"
+# Defaults to the port of the rproxy_setup_sites entry that proxies to this host.
+magyartv_setup_port: >-
+  {{ (rproxy_setup_sites | default([])
+      | selectattr('proxy_pass', 'search', (global_ip_address | default('') | regex_escape) ~ '(:|/|$)')
+      | map(attribute='port') | first) | default(8000, true) }}
+
+# Optional settings (see docs/configuration.md upstream). Empty values are omitted.
+magyartv_setup_hdhr_device_id: ""
+magyartv_setup_hdhr_tuners: ""
+magyartv_setup_epg_urls: []
+# Any other MAGYARTV_* settings, e.g. { MAGYARTV_SEGMENT_CACHE_MB: 512 }
+magyartv_setup_extra_env: {}
+
+# Wait for /healthz after deployment.
+magyartv_setup_health_check: true
+
+# These are stored in the vault
+# magyartv_setup_access_token    python3 -c "import secrets; print(secrets.token_urlsafe(24))"
+# magyartv_setup_signing_key     python3 -c "import secrets; print(secrets.token_urlsafe(32))"

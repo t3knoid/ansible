@@ -1,0 +1,194 @@
+---
+- name: Verify MagyarTV secrets are defined
+  ansible.builtin.assert:
+    that:
+      - magyartv_setup_access_token is defined
+      - magyartv_setup_access_token | length > 0
+      - magyartv_setup_signing_key is defined
+      - magyartv_setup_signing_key | length > 0
+    fail_msg: >-
+      Define magyartv_setup_access_token and magyartv_setup_signing_key in the inventory vault.
+      Generate them with: python3 -c "import secrets; print(secrets.token_urlsafe(24))" (token)
+      and python3 -c "import secrets; print(secrets.token_urlsafe(32))" (signing key).
+    quiet: true
+
+- name: Install MagyarTV prerequisites
+  ansible.builtin.apt:
+    name: "{{ magyartv_setup_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read the Python version
+  ansible.builtin.command:
+    argv:
+      - "{{ magyartv_setup_python }}"
+      - -c
+      - "import sys; print('%d.%d' % sys.version_info[:2])"
+  register: magyartv_setup_python_check
+  changed_when: false
+
+- name: Verify Python is new enough for MagyarTV
+  ansible.builtin.assert:
+    that:
+      - magyartv_setup_python_check.stdout is version(magyartv_setup_python_min_version, '>=')
+    fail_msg: >-
+      MagyarTV needs Python {{ magyartv_setup_python_min_version }} or newer;
+      {{ magyartv_setup_python }} is {{ magyartv_setup_python_check.stdout }}.
+    quiet: true
+
+- name: Set the time zone used for recording schedules
+  community.general.timezone:
+    name: "{{ magyartv_setup_timezone }}"
+  notify: Restart MagyarTV
+
+- name: Look up the MagyarTV service account created by the users role
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ magyartv_setup_user }}"
+    fail_key: false
+
+- name: Refuse to deploy without the MagyarTV service account
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd[magyartv_setup_user] is not none
+    fail_msg: >-
+      User {{ magyartv_setup_user }} does not exist. Add it to users_list in the inventory
+      and run the users role before magyartv_setup.
+    quiet: true
+
+- name: Restrict the MagyarTV data directory to the service user
+  ansible.builtin.file:
+    path: "{{ magyartv_setup_data_dir }}"
+    state: directory
+    owner: "{{ magyartv_setup_user }}"
+    group: "{{ magyartv_setup_group }}"
+    mode: "0750"
+
+- name: Check out MagyarTV
+  ansible.builtin.git:
+    repo: "{{ magyartv_setup_repo_url }}"
+    dest: "{{ magyartv_setup_install_dir }}"
+    version: "{{ magyartv_setup_version }}"
+    force: false
+  register: magyartv_setup_checkout
+  notify: Restart MagyarTV
+
+- name: Look for the Python project in the checkout
+  ansible.builtin.stat:
+    path: "{{ magyartv_setup_install_dir }}/pyproject.toml"
+  register: magyartv_setup_pyproject
+
+- name: Refuse a ref that does not contain the Python app
+  ansible.builtin.assert:
+    that:
+      - magyartv_setup_pyproject.stat.exists
+    fail_msg: >-
+      {{ magyartv_setup_version }} has no pyproject.toml. The 1.0.0.x tags are the legacy
+      .NET app; set magyartv_setup_version to master or a master commit.
+    quiet: true
+
+- name: Create the MagyarTV virtualenv
+  ansible.builtin.command:
+    argv:
+      - "{{ magyartv_setup_python }}"
+      - -m
+      - venv
+      - "{{ magyartv_setup_venv_dir }}"
+    creates: "{{ magyartv_setup_venv_dir }}/bin/python"
+
+- name: Check whether MagyarTV is installed in the virtualenv
+  ansible.builtin.stat:
+    path: "{{ magyartv_setup_venv_dir }}/bin/magyartv"
+  register: magyartv_setup_binary
+
+- name: Install MagyarTV into the virtualenv
+  ansible.builtin.command:
+    argv:
+      - "{{ magyartv_setup_venv_dir }}/bin/pip"
+      - install
+      - --upgrade
+      - "{{ magyartv_setup_install_dir }}"
+  when: magyartv_setup_checkout is changed or not magyartv_setup_binary.stat.exists
+  changed_when: true
+  notify: Restart MagyarTV
+
+# Create and delete a file as the service user instead of `test -w`: on NFS shares
+# whose permissions come from an NFSv4 ACL, access(2) can report "not writable"
+# for a directory the user can in fact write to.
+- name: Check that the service user can write to the recordings directory
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ magyartv_setup_user }}"
+      - --
+      - sh
+      - -c
+      - 'f=$(mktemp -p "$1" .magyartv-write-check.XXXXXX) && rm -f -- "$f"'
+      - sh
+      - "{{ magyartv_setup_recordings_dir }}"
+  register: magyartv_setup_recordings_writable
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: magyartv_setup_recordings_dir | length > 0
+
+- name: Refuse a recordings directory the service user cannot write
+  ansible.builtin.assert:
+    that:
+      - magyartv_setup_recordings_writable.rc == 0
+    fail_msg: >-
+      {{ magyartv_setup_user }} cannot create and delete a file in {{ magyartv_setup_recordings_dir }}:
+      {{ magyartv_setup_recordings_writable.stderr | default('') | trim }}.
+      Mount it first and grant write access to uid {{ magyartv_setup_uid | default('of ' ~ magyartv_setup_user, true) }}
+      (for NFS, on the server side).
+    quiet: true
+  when: magyartv_setup_recordings_dir | length > 0
+
+- name: Create the MagyarTV configuration directory
+  ansible.builtin.file:
+    path: "{{ magyartv_setup_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ magyartv_setup_group }}"
+    mode: "0750"
+
+- name: Write the MagyarTV settings and secrets
+  ansible.builtin.template:
+    src: magyartv.env.j2
+    dest: "{{ magyartv_setup_env_file }}"
+    owner: root
+    group: "{{ magyartv_setup_group }}"
+    mode: "0640"
+  diff: false
+  notify: Restart MagyarTV
+
+- name: Install the MagyarTV systemd unit
+  ansible.builtin.template:
+    src: magyartv.service.j2
+    dest: /etc/systemd/system/magyartv.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart MagyarTV
+
+- name: Enable and start MagyarTV
+  ansible.builtin.systemd:
+    name: magyartv
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Apply pending MagyarTV restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for MagyarTV to report healthy
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ magyartv_setup_port }}/healthz"
+    return_content: true
+  register: magyartv_setup_healthz
+  until: magyartv_setup_healthz.status == 200
+  retries: 12
+  delay: 5
+  when: magyartv_setup_health_check | bool

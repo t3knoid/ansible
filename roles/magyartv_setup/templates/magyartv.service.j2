@@ -1,0 +1,30 @@
+# {{ ansible_managed }}
+[Unit]
+Description=MagyarTV
+Wants=network-online.target
+After=network-online.target
+{% if magyartv_setup_recordings_dir | length > 0 %}
+RequiresMountsFor={{ magyartv_setup_recordings_dir }}
+{% endif %}
+
+[Service]
+User={{ magyartv_setup_user }}
+Group={{ magyartv_setup_group }}
+WorkingDirectory={{ magyartv_setup_data_dir }}
+EnvironmentFile={{ magyartv_setup_env_file }}
+ExecStart={{ magyartv_setup_venv_dir }}/bin/magyartv serve --host {{ magyartv_setup_host }} --port {{ magyartv_setup_port }}
+# Re-reads channels.yaml without dropping viewers
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+TimeoutStopSec=15
+
+# Hardening: read-only system, writes only to the data (and recordings) directory
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ magyartv_setup_data_dir }}{% if magyartv_setup_recordings_dir | length > 0 %} {{ magyartv_setup_recordings_dir }}{% endif %}
+
+
+[Install]
+WantedBy=multi-user.target

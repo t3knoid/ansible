@@ -43,15 +43,32 @@
   loop: "{{ fstab_mounts_to_remove }}"
   when: fstab_mounts_to_remove | length > 0
 
+- name: Check which mount points are already mounted
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ item.mount_point }}"]
+  loop: "{{ fstab_mounts }}"
+  loop_control:
+    label: "{{ item.mount_point }}"
+  register: fstab_mount_dir_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fstab_mounts is defined and fstab_mounts | length > 0
+
+# Only prepare mount points that are not mounted: on a mounted filesystem the
+# owner/mode below would apply to the mounted root (e.g. chown an NFS export's
+# dataset to root, or fail under root squash).
 - name: Ensure mount directories exist
   ansible.builtin.file:
-    path: "{{ item.mount_point }}"
+    path: "{{ item.item.mount_point }}"
     state: directory
     mode: "0755"
     owner: root
     group: root
-  loop: "{{ fstab_mounts }}"
-  when: fstab_mounts is defined and fstab_mounts | length > 0
+  loop: "{{ fstab_mount_dir_check.results | default([]) | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.mount_point }}"
+  when: item.rc != 0
 
 - name: Add mount entries to /etc/fstab
   ansible.posix.mount:
