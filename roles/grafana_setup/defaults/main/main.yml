@@ -1,8 +1,15 @@
 ---
 grafana_setup_version: "12.2.0"
 grafana_setup_edition: "grafana-enterprise"
-grafana_setup_tgz_file: "{{ grafana_setup_edition }}_{{ grafana_setup_version }}_17949786146_linux_amd64.tar.gz"
-grafana_setup_dl_url: "https://dl.grafana.com/{{ grafana_setup_edition }}/release/{{ grafana_setup_version }}/{{ grafana_setup_tgz_file }}"
+# Release tarballs are named <edition>_<version>_<build id>_linux_<arch>.tar.gz.
+# The build id differs per release and cannot be derived, so the URL and its
+# SHA-256 are looked up from Grafana's download API for this version.
+grafana_setup_api_url: "https://grafana.com/api/downloads/{{ grafana_setup_edition }}/versions/{{ grafana_setup_version }}/packages"
+grafana_setup_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'armv7'}[ansible_facts['architecture'] | default('x86_64')] | default('amd64') }}"
+# Set both to skip the API lookup (for example, to install from a mirror).
+# The checksum is optional: "sha256:<hex>".
+grafana_setup_dl_url: ""
+grafana_setup_dl_checksum: ""
 grafana_setup_install_dir: "/opt/grafana-{{ grafana_setup_version }}"
 grafana_setup_bin_path: "{{ grafana_setup_install_dir }}/bin/grafana server"
 
