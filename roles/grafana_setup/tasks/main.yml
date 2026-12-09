@@ -181,13 +181,18 @@
     path: "{{ grafana_setup_config_file }}"
   register: grafana_setup_existing_config
 
+- name: Check for a legacy Grafana configuration
+  ansible.builtin.stat:
+    path: "{{ grafana_setup_legacy_config_file }}"
+  register: grafana_setup_legacy_config
+
 - name: Read existing Grafana Azure client secret
   no_log: true
   ansible.builtin.slurp:
-    src: "{{ grafana_setup_config_file }}"
+    src: "{{ grafana_setup_config_file if grafana_setup_existing_config.stat.exists else grafana_setup_legacy_config_file }}"
   register: grafana_setup_existing_config_content
   when:
-    - grafana_setup_existing_config.stat.exists
+    - grafana_setup_existing_config.stat.exists or grafana_setup_legacy_config.stat.exists
     - grafana_setup_auth_azuread_client_secret | default('') | length == 0
 
 - name: Preserve existing Grafana Azure client secret only if grafana_setup_auth_azuread_client_secret is not set
@@ -198,7 +203,7 @@
         grafana_setup_auth_azuread_client_secret
         if grafana_setup_auth_azuread_client_secret | default('') | length > 0
         else (
-          grafana_setup_existing_config_content.content
+          grafana_setup_existing_config_content.content | default('')
           | b64decode
           | regex_search('(?ms)^\[auth\.azuread\].*?(?=^\[|\Z)')
           | default('')
@@ -212,13 +217,21 @@
 
 - name: Copy Grafana configuration file
   ansible.builtin.template:
-    src: defaults.ini.j2
+    src: grafana.ini.j2
     dest: "{{ grafana_setup_config_file }}"
     owner: "{{ grafana_setup_user }}"
     group: "{{ grafana_setup_group }}"
     mode: "0640"
     backup: true
   notify: Restart Grafana
+
+# The legacy file is a full copy of an old defaults.ini (including secrets).
+# It is no longer read by Grafana once CONF_FILE points at grafana.ini.
+- name: Remove the legacy Grafana configuration file
+  ansible.builtin.file:
+    path: "{{ grafana_setup_legacy_config_file }}"
+    state: absent
+  when: grafana_setup_legacy_config_file != grafana_setup_config_file
 
 - name: Copy Grafana LDAP settings file
   ansible.builtin.template:

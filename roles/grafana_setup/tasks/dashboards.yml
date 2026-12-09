@@ -1,14 +1,19 @@
 ---
 - name: Inspect the existing Grafana configuration for dashboard-only deployment
   ansible.builtin.stat:
-    path: "{{ grafana_setup_config_file }}"
+    path: "{{ item }}"
   register: grafana_setup_dashboard_existing_config
+  loop:
+    - "{{ grafana_setup_config_file }}"
+    - "{{ grafana_setup_legacy_config_file }}"
   when: grafana_setup_dashboards_only | default(false) | bool
 
 - name: Require Grafana to be configured before dashboard-only deployment
   ansible.builtin.assert:
     that:
-      - grafana_setup_dashboard_existing_config.stat.isreg | default(false)
+      - >-
+        grafana_setup_dashboard_existing_config.results | default([])
+        | map(attribute='stat.isreg', default=false) | select | list | length > 0
     fail_msg: "Deploy and configure Grafana first. Dashboard-only deployment does not install Grafana, data sources, or authentication."
   when: grafana_setup_dashboards_only | default(false) | bool
 

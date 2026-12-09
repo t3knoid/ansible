@@ -64,7 +64,11 @@ grafana_setup_auth_azuread_auth_url: "https://login.microsoftonline.com/{{ globa
 grafana_setup_auth_azuread_token_url: "https://login.microsoftonline.com/{{ global_azure_tenant }}/oauth2/v2.0/token"
 grafana_setup_auth_azuread_signout_redirect_url: ""
 
-grafana_setup_config_file: "{{ grafana_setup_conf_dir }}/defaults.ini"
+# Settings that override the installed version's conf/defaults.ini (passed with --config).
+grafana_setup_config_file: "{{ grafana_setup_conf_dir }}/grafana.ini"
+# Full-copy config written by earlier versions of this role. Read once to carry
+# over the Azure AD client secret, then removed.
+grafana_setup_legacy_config_file: "{{ grafana_setup_conf_dir }}/defaults.ini"
 grafana_setup_service_file: "/usr/lib/systemd/system/grafana-server.service"
 grafana_setup_environment_file: "{{ grafana_setup_home_dir }}/defaults"
 
