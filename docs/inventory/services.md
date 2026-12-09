@@ -111,44 +111,44 @@ _No group variables defined._
 
 ## 🧩 Group Children
 ### `multimedia`
+- `sabnzbd`
 - `radarr`
 - `sonarr`
-- `sabnzbd`
 - `lidarr`
 
 ### `books`
-- `lazylibrarian`
-- `calibreweb`
 - `calibre`
+- `calibreweb`
+- `lazylibrarian`
 
 ### `docker`
+- `calibre`
 - `calibreweb`
 - `lazylibrarian`
-- `; lidarr, radarr, sonarr use postgresql for their backend database`
 - `radarr`
-- `calibre`
-- `sabnzbd`
+- `; lidarr, radarr, sonarr use postgresql for their backend database`
 - `sonarr`
+- `sabnzbd`
 
 ### `rproxy`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
 - `rproxy_main`
 
 ### `python`
+- `calibre`
 - `calibreweb`
 - `lazylibrarian`
 - `radarr`
-- `calibre`
-- `sabnzbd`
 - `lidarr`
 - `sonarr`
+- `sabnzbd`
 
 ### `node_exporter`
+- `calibre`
 - `calibreweb`
 - `lazylibrarian`
 - `radarr`
-- `calibre`
-- `sabnzbd`
 - `lidarr`
 - `sonarr`
+- `sabnzbd`

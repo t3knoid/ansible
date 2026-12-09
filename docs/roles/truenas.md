@@ -29,7 +29,8 @@ Configure TrueNAS 25.10+ (updates, network interfaces, admin, users, Active Dire
 | `truenas_user_create_only_keys` | `` | Keys that are sent when a user is created but never compared/updated afterwards. |
 | `truenas_network_configuration` | `{}` | domain: corp.example.com |
 | `truenas_ad` | `{}` | idmap: {}                          # optional, see directoryservices.update docs |
-| `truenas_datasets` | `[]` | quota: 1099511627776 |
+| `truenas_datasets` | `[]` | # which keeps the dataset's ACL, and verified afterwards |
+| `truenas_dataset_ownership_keys` | `[uid, gid]` | Dataset keys handled by the role itself, never sent to pool.dataset.create/update. |
 | `truenas_dataset_create_only_keys` | `` |  |
 | `truenas_smb_shares` | `[]` | hostsallow: ["192.168.1."] |
 | `truenas_nfs_shares` | `[]` | maproot_user: root |

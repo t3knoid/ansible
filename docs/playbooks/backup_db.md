@@ -1,12 +1,12 @@
-# 📖 Playbook: semaphoreui/backup_db.yml
+# 📖 Playbook: prometheus/backup_db.yml
 
 ## 🛠 Purpose
-Backup Semaphore UI database to NFS share.
+Create a point-in-time copy of all current data stored in Prometheus.
 
 ## 🔗 Roles Applied
 - [`global`](../roles/global/README.md)
 
 ## 🚀 Usage
 ```bash
-ansible-playbook playbooks/semaphoreui/backup_db.yml
+ansible-playbook playbooks/prometheus/backup_db.yml
 ```

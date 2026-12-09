@@ -59,8 +59,8 @@ _No group variables defined._
 - `pbsnodes`
 
 ### `rproxy`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
 - `rproxy_main`
 
 ### `node_exporter`
