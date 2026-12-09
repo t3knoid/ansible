@@ -84,6 +84,12 @@ grafana_setup_backup_filename: "{{ grafana_setup_backup_prefix }}{{ ansible_date
 grafana_setup_backup_dir: "{{ grafana_setup_mount_point }}/grafana"
 grafana_setup_backup_path: "{{ grafana_setup_backup_dir }}/{{ grafana_setup_backup_filename }}"
 grafana_setup_restore_path: ""
+# Back up the database before starting a different Grafana version. The new
+# version migrates the schema on first start, which the old version cannot use.
+grafana_setup_backup_before_upgrade: true
+# Install directories (/opt/grafana-<version>) to keep, including the current
+# one. The default keeps the previous version for rollback. 0 disables cleanup.
+grafana_setup_keep_versions: 2
 
 # LDAP settings
 grafana_setup_ldap_server: "192.168.20.251"

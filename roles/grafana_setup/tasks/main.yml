@@ -31,6 +31,25 @@
     update_cache: true
   become: true
 
+- name: Read the running Grafana version
+  ansible.builtin.uri:
+    url: "{{ grafana_setup_health_url }}"
+    status_code: [200, -1, 503]
+  register: grafana_setup_running_health
+  failed_when: false
+  check_mode: false
+
+- name: Back up the Grafana database before changing versions
+  ansible.builtin.include_tasks:
+    file: database_backup.yml
+    apply:
+      delegate_to: "{{ groups['pgdb'][0] }}"
+      become: true
+  when:
+    - grafana_setup_backup_before_upgrade | bool
+    - grafana_setup_running_health.status | default(-1) == 200
+    - (grafana_setup_running_health.json.version | default('') | regex_replace('[-+].*$', '')) != grafana_setup_version
+
 - name: Check whether this Grafana version is already installed
   ansible.builtin.stat:
     path: "{{ grafana_setup_install_dir }}"
@@ -277,6 +296,10 @@
     enabled: true
     state: started
 
+# Apply queued restarts now, so the checks below test the new configuration.
+- name: Apply pending Grafana restarts
+  ansible.builtin.meta: flush_handlers
+
 - name: Wait for Grafana web site to be ready
   ansible.builtin.uri:
     url: "{{ grafana_setup_health_url }}"
@@ -285,6 +308,59 @@
   register: grafana_setup_web_result
   retries: 10
   delay: 6
+
+# Covers hosts left on an older binary by an earlier run that restarted
+# Grafana before systemd reloaded the unit file.
+- name: Restart Grafana when it is running a different version
+  ansible.builtin.systemd:
+    name: grafana-server
+    state: restarted
+    daemon_reload: true
+  when: >-
+    (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', ''))
+    != grafana_setup_version
+
+- name: Wait for Grafana after the version restart
+  ansible.builtin.uri:
+    url: "{{ grafana_setup_health_url }}"
+    status_code: 200
+  until: grafana_setup_web_result.status == 200
+  register: grafana_setup_web_result
+  retries: 10
+  delay: 6
+  when: >-
+    (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', ''))
+    != grafana_setup_version
+
+- name: Verify Grafana is running the configured version
+  ansible.builtin.assert:
+    that:
+      - (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', '')) == grafana_setup_version
+    fail_msg: >-
+      Grafana reports version {{ grafana_setup_web_result.json.version | default('unknown') }}, expected
+      {{ grafana_setup_version }}. Check: systemctl status grafana-server and the log in {{ grafana_setup_logs_dir }}.
+    quiet: true
+
+# 4. Keep only the newest grafana_setup_keep_versions install directories.
+- name: Find Grafana install directories
+  ansible.builtin.find:
+    paths: /opt
+    patterns: "grafana-[0-9]*"
+    file_type: directory
+  register: grafana_setup_install_dirs
+  when: grafana_setup_keep_versions | int > 0
+
+- name: Remove old Grafana install directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{
+      (grafana_setup_install_dirs.files | map(attribute='path')
+       | reject('equalto', grafana_setup_install_dir)
+       | community.general.version_sort | reverse | list)[(grafana_setup_keep_versions | int - 1):]
+    }}
+  when: grafana_setup_keep_versions | int > 0
 
 - name: Configure Grafana update check
   ansible.builtin.import_tasks: check_update.yml

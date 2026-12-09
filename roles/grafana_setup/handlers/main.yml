@@ -1,8 +1,12 @@
 ---
+# daemon_reload so a restart always runs the current unit file (its
+# ExecStart names the versioned install directory), whatever order the
+# handlers are notified or listed in.
 - name: Restart Grafana
   ansible.builtin.systemd:
     name: grafana-server
     state: restarted
+    daemon_reload: true
 
 - name: Restart PostgreSQL
   ansible.builtin.service:
