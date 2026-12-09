@@ -40,6 +40,10 @@ rproxy_setup_sites:
       - 24.105.250.200
       - 70.107.117.124
     restricted: false
+    # MagyarTV docs: unbuffered so live streams and tuner output flow straight through.
+    nginx_setup_server_extra: |
+      proxy_buffering off;
+    enable: true
 
 fstab_mounts:
   - device: "192.168.2.250:/mnt/Data/recordings"
