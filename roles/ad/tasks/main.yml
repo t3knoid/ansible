@@ -60,22 +60,53 @@
     var: ad_realm_join_output.stdout_lines
   when: not ad_configured
 
-- name: Set use_fully_qualified_names in /etc/sssd/sssd.conf to False
-  ansible.builtin.lineinfile:
+# Write the settings into the [domain/...] section that realm join created,
+# instead of appending lines to whatever section happens to be last.
+# Mode is left alone: sssd.service's ExecStartPre sets it to root:sssd 0640.
+- name: Configure the SSSD domain section  # noqa: risky-file-permissions
+  community.general.ini_file:
     path: /etc/sssd/sssd.conf
-    regexp: "^use_fully_qualified_names"
-    line: "use_fully_qualified_names = False"
-    mode: "0600"
+    section: "domain/{{ global_domain_name }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
     backup: true
+  loop: "{{ ad_sssd_domain_options }}"
+  loop_control:
+    label: "{{ item.option }}"
   become: true
 
-- name: Set fallback_homedir in /etc/sssd/sssd.conf not to use domain
-  ansible.builtin.lineinfile:
-    path: /etc/sssd/sssd.conf
-    regexp: "^fallback_homedir"
-    line: "fallback_homedir = /home/%u"
-    mode: "0600"
-    backup: true
+# Newer SSSD runs as the unprivileged sssd user and writes its pid file to
+# /run/sssd. Nothing recreates that directory after a reboot (/run is a
+# tmpfs), so without it SSSD starts, fails to write the pid file, and quits
+# with status 0, and every AD login fails.
+- name: Check whether the sssd user exists
+  ansible.builtin.getent:
+    database: passwd
+    key: sssd
+    fail_key: false
+
+- name: Set the owner of the SSSD runtime directory
+  ansible.builtin.set_fact:
+    ad_sssd_run_owner: "{{ 'sssd' if (ansible_facts.getent_passwd.sssd | default(none)) else 'root' }}"
+
+- name: Recreate the SSSD runtime directory at every boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/sssd-run.conf
+    content: |
+      # Managed by Ansible (ad role): SSSD needs /run/sssd for its pid file
+      d /run/sssd 0755 {{ ad_sssd_run_owner }} {{ ad_sssd_run_owner }} -
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Create the SSSD runtime directory now
+  ansible.builtin.file:
+    path: /run/sssd
+    state: directory
+    owner: "{{ ad_sssd_run_owner }}"
+    group: "{{ ad_sssd_run_owner }}"
+    mode: "0755"
   become: true
 
 - name: Restart SSSD service
@@ -107,3 +138,46 @@
     timeout: 300
   delegate_to: localhost
   become: false
+
+# SSSD can start and then quit by itself with status 0, so "enabled" proves
+# nothing. Check after the reboot that it is still running and has reached
+# the domain controllers.
+- name: Check that SSSD is running after the reboot
+  ansible.builtin.systemd:
+    name: sssd
+  register: ad_sssd_unit
+  failed_when: false
+  retries: 6
+  delay: 5
+  until: ad_sssd_unit.status.ActiveState | default('') == 'active'
+
+- name: Record the SSSD state
+  ansible.builtin.set_fact:
+    ad_sssd_state: "{{ ad_sssd_unit.status.ActiveState | default('unknown') }}"
+
+- name: Check that SSSD is online with the domain
+  ansible.builtin.command: "sssctl domain-status {{ global_domain_name }} --online"
+  register: ad_sssd_online
+  changed_when: false
+  failed_when: false
+  retries: 6
+  delay: 10
+  until: "'Online status: Online' in ad_sssd_online.stdout"
+  when: ad_sssd_state == 'active'
+  become: true
+
+- name: Fail if SSSD is not working
+  ansible.builtin.fail:
+    msg: >-
+      AD logins will not work on {{ inventory_hostname }}.
+      {% if ad_sssd_state != 'active' %}
+      SSSD is not running (state: {{ ad_sssd_state }}).
+      Check /var/log/sssd/sssd.log for the reason it exited.
+      {% else %}
+      SSSD is running but cannot reach {{ global_domain_name }}
+      ({{ ad_sssd_online.stdout | default('') | trim }}).
+      Check that the AD DNS servers are in use: resolvectl status.
+      {% endif %}
+  when: >-
+    ad_sssd_state != 'active'
+    or 'Online status: Online' not in (ad_sssd_online.stdout | default(''))
