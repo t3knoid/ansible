@@ -8,7 +8,7 @@
 | [`deploy_vscode_server.yml`](../docs/playbooks/deploy_vscode_server.md) | Deploy and configure VSCode Server on target hosts |
 | [`disable_code_server.yml`](../docs/playbooks/disable_code_server.md) | Stop and disable code-server on target hosts |
 | [`enable_code_server.yml`](../docs/playbooks/enable_code_server.md) | Start and enable code-server on target hosts |
-| [`provision_vm.yml`](../docs/playbooks/provision_vm.md) | Provision a new VM and prepare it as an Ansible node |
+| [`provision_vm.yml`](../docs/playbooks/provision_vm.md) | Provision a new VM and prepare it as an Ansible node - name: Create a new VM ansible.builtin.import_playbook: vms/provision_vm.yml |
 
 ## 📂 Playbooks in subfolders
 
@@ -81,6 +81,7 @@
 | [`linux/release_upgrade_ubuntu.yml`](../docs/playbooks/release_upgrade_ubuntu.md) | Upgrades one Ubuntu 24.04 host to Ubuntu 26.04 LTS. |
 | [`linux/remove_autofs.yml`](../docs/playbooks/remove_autofs.md) | Removes autofs from designated servers. |
 | [`loki/deploy_loki.yml`](../docs/playbooks/deploy_loki.md) | Deploy Grafana Loki on loki hosts Usage: ansible-playbook -i inventory/<inventory>/inventory.ini playbooks/loki/deploy_loki.yml |
+| [`magyartv/deploy_magyartv.yml`](../docs/playbooks/deploy_magyartv.md) | Deploys MagyarTV natively (virtualenv + systemd) with its NFS recordings mount. |
 | [`minecraft/check_bedrock_version.yml`](../docs/playbooks/check_bedrock_version.md) | Check latest Bedrock version on Bedrock hosts |
 | [`minecraft/check_minecraft_version.yml`](../docs/playbooks/check_minecraft_version.md) | Check latest Minecraft Java Edition version on Minecraft hosts |
 | [`minecraft/deploy_bedrock.yml`](../docs/playbooks/deploy_bedrock.md) | Deploy Minecraft Bedrock server |
