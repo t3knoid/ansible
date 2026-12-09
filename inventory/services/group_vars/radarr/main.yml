@@ -67,4 +67,4 @@ rproxy_setup_sites:
     oauth2_proxy_metrics_port: 9102
     enable: true
 
-radarr_setup_version: "6.4.4.10685"
+radarr_setup_version: "7.0.3.10918"
