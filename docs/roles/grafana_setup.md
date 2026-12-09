@@ -68,7 +68,8 @@ Install and configure Grafana on Debian/Ubuntu
 | `grafana_setup_auth_azuread_auth_url` | `"https://login.microsoftonline.com/{{ global_azure_tenant }}/oauth2/v2.0/authorize"` |  |
 | `grafana_setup_auth_azuread_token_url` | `"https://login.microsoftonline.com/{{ global_azure_tenant }}/oauth2/v2.0/token"` |  |
 | `grafana_setup_auth_azuread_signout_redirect_url` | `""` |  |
-| `grafana_setup_config_file` | `"{{ grafana_setup_conf_dir }}/defaults.ini"` |  |
+| `grafana_setup_config_file` | `"{{ grafana_setup_conf_dir }}/grafana.ini"` | Settings that override the installed version's conf/defaults.ini (passed with --config). |
+| `grafana_setup_legacy_config_file` | `"{{ grafana_setup_conf_dir }}/defaults.ini"` | over the Azure AD client secret, then removed. |
 | `grafana_setup_service_file` | `"/usr/lib/systemd/system/grafana-server.service"` |  |
 | `grafana_setup_environment_file` | `"{{ grafana_setup_home_dir }}/defaults"` |  |
 | `grafana_setup_pg_port` | `5432` |  |
@@ -116,9 +117,11 @@ _No constant variables found._
 - Deploy dashboard provisioning and files
 - Create Grafana configuration directory
 - Check for existing Grafana configuration
+- Check for a legacy Grafana configuration
 - Read existing Grafana Azure client secret
 - Preserve existing Grafana Azure client secret only if grafana_setup_auth_azuread_client_secret is not set
 - Copy Grafana configuration file
+- Remove the legacy Grafana configuration file
 - Copy Grafana LDAP settings file
 - Copy Grafana defaults file
 - Set ownership for Grafana directory
