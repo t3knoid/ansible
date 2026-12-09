@@ -32,8 +32,10 @@
 | [`certs/generate_certs.yml`](../docs/playbooks/generate_certs.md) | Generate Let’s Encrypt certbot certificates on the cert staging host |
 | [`certs/stage_all_certs.yml`](../docs/playbooks/stage_all_certs.md) | Stage all certificates on the cert staging host in preparation for use by reverse proxy and other services |
 | [`certs/stage_certs.yml`](../docs/playbooks/stage_certs.md) | Stage certificates on the cert staging host in preparation for use by reverse proxy and other services |
+| [`dns/add_cloudflare_cname.yml`](../docs/playbooks/add_cloudflare_cname.md) | Add public Cloudflare CNAME records for the selected hosts' rproxy_setup_sites |
 | [`dns/add_cname_entry.yml`](../docs/playbooks/add_cname_entry.md) | Add CNAME entries to Pi-hole DNS server |
 | [`dns/add_dns_entry.yml`](../docs/playbooks/add_dns_entry.md) | Update local DNS entries in Pi-hole for VMs, Synology, and Proxmox nodes |
+| [`dns/delete_cloudflare_cname.yml`](../docs/playbooks/delete_cloudflare_cname.md) | Delete public Cloudflare CNAME records for the selected hosts' rproxy_setup_sites |
 | [`dns/delete_cname_entry.yml`](../docs/playbooks/delete_cname_entry.md) | Delete CNAME entries from Pi-hole DNS server |
 | [`dns/delete_dns_entry.yml`](../docs/playbooks/delete_dns_entry.md) | Delete local DNS entries in Pi-hole for VMs, Synology, and Proxmox nodes |
 | [`dns/deploy_nebulasync.yml`](../docs/playbooks/deploy_nebulasync.md) | Deploy nebula-sync on the primary DNS server |
