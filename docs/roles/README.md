@@ -16,6 +16,7 @@
 | [`calibreweb_setup`](./calibreweb_setup.md) | Installs and configures Calibre-Web, a web-based eBook management application. It uses a Docker image distributed by [linuxserver](https://hub.docker.com/r/linuxserver/calibre-web). |
 | [`certbot_setup`](./certbot_setup.md) | It deploys certbot following instructions documented in https://certbot.eff.org/instructions?ws=nginx&os=pip. Target hosts must be in a group named *[certbot]* in its inventory. Certbot is used to obtain SSL/TLS certificates from Let's Encrypt. |
 | [`certs`](./certs.md) | Provides tasks to request and renew SSL/TLS certificates from Let's Encrypt. It also provides tasks to stage certificates for eventual use by the Nginx reverse proxy and other services. |
+| [`cloudflare_dns`](./cloudflare_dns.md) | Manages public Cloudflare CNAME records for reverse proxy sites. Record names come from rproxy_setup_sites server_name values. Runs against the Cloudflare API from the controller. |
 | [`cloudinit`](./cloudinit.md) | Provides tasks to create a virtual machine with cloud-init support. |
 | [`code_server`](./code_server.md) | Installs and configures code server. |
 | [`disks`](./disks.md) | Prepares an attached disk by formatting and mounting to a defined mountpoint. Removes mounts from fstab that is associated with a none existing device. |
