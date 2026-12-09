@@ -26,6 +26,7 @@ _No constant variables found._
 - Unmount filesystems that are no longer defined
 - Remove mount entries from /etc/fstab that are no longer defined
 - Remove mount directories that are no longer defined
+- Check which mount points are already mounted
 - Ensure mount directories exist
 - Add mount entries to /etc/fstab
 - Ensure mount entries are presently mounted

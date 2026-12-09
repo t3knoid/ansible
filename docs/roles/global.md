@@ -85,6 +85,7 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `ombi-0` | `{ ip: 192.168.20.155, network: lan20 }` |  |
 | `tautulli-0` | `{ ip: 192.168.20.157, network: lan20 }` |  |
 | `books-0` | `{ ip: 192.168.20.160, network: lan20 }` |  |
+| `magyartv-0` | `{ ip: 192.168.20.162, network: lan20 }` |  |
 | `minecraft-1` | `{ ip: 192.168.30.166, network: lan30 }` |  |
 | `pg-0` | `{ ip: 192.168.20.170, network: lan20 }` |  |
 | `pg-1` | `{ ip: 192.168.20.171, network: lan20 }` |  |

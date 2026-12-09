@@ -40,6 +40,7 @@
 | [`lidarr_setup`](./lidarr_setup.md) | Installs and configures Lidarr on Debian/Ubuntu systems. It uses a container distributed by [linuxserver](https://hub.docker.com/r/linuxserver/lidarr). |
 | [`linux`](./linux.md) | Provides common Linux host management tasks. |
 | [`loki_setup`](./loki_setup.md) | Install and configure Grafana Loki using the upstream release archive. |
+| [`magyartv_setup`](./magyartv_setup.md) | Installs MagyarTV natively (git checkout, Python virtualenv, ffmpeg and a hardened systemd unit) following https://github.com/t3knoid/MagyarTV/blob/master/docs/deployment.md#native-install-on-ubuntu-no-docker. Requires Python 3.12 or newer on the target. |
 | [`mediawiki_setup`](./mediawiki_setup.md) | Installs and configures MediaWiki on Ubuntu systems. |
 | [`minecraft_setup`](./minecraft_setup.md) | Installs Minecraft Server on Ubuntu and Debian systems (https://www.minecraft.net/en-us/download/server). |
 | [`mongodb_setup`](./mongodb_setup.md) | Installs [MongoDB](https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-ubuntu/). |
