@@ -34,3 +34,5 @@ rproxy_setup_sites:
     oauth2_proxy_port: 4180
     oauth2_proxy_metrics_port: 9100
     enable: true
+
+code_server_version: 4.149.1
