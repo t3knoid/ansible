@@ -17,6 +17,8 @@
 
 # Establishes a session and writes a token cache under ~/.azure
 # before generating secrets
+# no_log keeps the secret on the command line out of the output; the next
+# task reports az's own error text instead, with the secret masked.
 - name: Login with service principal
   no_log: true
   ansible.builtin.command: >
@@ -24,9 +26,84 @@
     --username {{ global_azure_sp_client_id }}
     --password {{ global_azure_sp_secret }}
     --tenant {{ global_azure_tenant }}
+  register: entra_id_oauth2_login
   delegate_to: localhost
   changed_when: false
+  failed_when: false
   run_once: true
+
+- name: Report service principal login failure
+  ansible.builtin.fail:
+    msg: >-
+      {{ entra_id_oauth2_login_hint }}
+      az login failed (rc={{ entra_id_oauth2_login.rc }}):
+      {{ entra_id_oauth2_login.stderr_lines | default([]) | first | default('no error output')
+         | replace(global_azure_sp_secret, '********') }}
+  vars:
+    entra_id_oauth2_login_hint: >-
+      {% if 'AADSTS7000222' in entra_id_oauth2_login.stderr | default('') %}The client secret of the
+      Ansible management app (global_azure_sp_client_id, the app registration Ansible uses to manage
+      the site apps) has expired. In Entra ID, open that app registration, create a new client secret
+      under Certificates & secrets, and put its value in global_azure_sp_secret
+      (ansible-vault edit roles/global/defaults/main/vault.yml).
+      {% elif 'AADSTS7000215' in entra_id_oauth2_login.stderr | default('') %}global_azure_sp_secret is
+      not a valid secret for the Ansible management app (global_azure_sp_client_id). Check that it holds
+      the secret value, not the secret ID.
+      {% endif %}
+  delegate_to: localhost
+  run_once: true
+  when: entra_id_oauth2_login.rc != 0
+
+# The management app cannot renew its own secret, so warn ahead of expiry.
+# Graph returns metadata only (no secret values); "hint" is the secret's first
+# three characters, which identifies the credential in use.
+- name: Read the Ansible management app's credential metadata
+  ansible.builtin.command: >
+    az ad app credential list
+    --id {{ global_azure_sp_client_id }}
+    --query "[].{keyId:keyId,hint:hint,endDateTime:endDateTime,displayName:displayName}"
+    -o json
+  register: entra_id_oauth2_sp_credentials
+  delegate_to: localhost
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  run_once: true
+  when: entra_id_oauth2_sp_secret_warn_days | int > 0
+
+- name: Warn when the Ansible management app's secret expires soon
+  ansible.builtin.debug:
+    msg: >-
+      {% if entra_id_oauth2_sp_credentials.rc != 0 %}WARNING: could not check when global_azure_sp_secret
+      expires; the Ansible management app may lack permission to read its own credentials:
+      {{ entra_id_oauth2_sp_credentials.stderr_lines | default([]) | first | default('no error output') }}
+      {% else %}WARNING: the Ansible management app's client secret (global_azure_sp_secret)
+      expires in {{ entra_id_oauth2_sp_secret_days_left }} day(s), on {{ entra_id_oauth2_sp_secret_end[:10] }}.
+      {%- if not entra_id_oauth2_sp_secret_matched %} (The credential in use could not be identified;
+      this is the latest expiry of all its secrets.){% endif %}
+      In Entra ID, open that app registration, create a new client secret under Certificates & secrets,
+      and put its value in global_azure_sp_secret (ansible-vault edit roles/global/defaults/main/vault.yml).
+      {% endif %}
+  vars:
+    entra_id_oauth2_sp_secret_all: >-
+      {{ entra_id_oauth2_sp_credentials.stdout | default('[]', true) | from_json
+         | selectattr('endDateTime', 'truthy') | list }}
+    entra_id_oauth2_sp_secret_in_use: >-
+      {{ entra_id_oauth2_sp_secret_all | selectattr('hint', 'equalto', global_azure_sp_secret[:3]) | list }}
+    entra_id_oauth2_sp_secret_matched: "{{ entra_id_oauth2_sp_secret_in_use | length > 0 }}"
+    entra_id_oauth2_sp_secret_end: >-
+      {{ (entra_id_oauth2_sp_secret_in_use | map(attribute='endDateTime') | min)
+         if entra_id_oauth2_sp_secret_matched
+         else (entra_id_oauth2_sp_secret_all | map(attribute='endDateTime') | max | default('9999-12-31T00:00:00')) }}
+    entra_id_oauth2_sp_secret_days_left: >-
+      {{ ((entra_id_oauth2_sp_secret_end[:19] | to_datetime('%Y-%m-%dT%H:%M:%S'))
+          - now(utc=true).replace(tzinfo=None)).days }}
+  delegate_to: localhost
+  run_once: true
+  when:
+    - entra_id_oauth2_sp_secret_warn_days | int > 0
+    - entra_id_oauth2_sp_credentials.rc != 0
+      or entra_id_oauth2_sp_secret_days_left | int < entra_id_oauth2_sp_secret_warn_days | int
 
 # The register_app.yml task file creates or retrieves
 # Entra ID applications for each site in the

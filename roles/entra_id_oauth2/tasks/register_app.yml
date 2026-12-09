@@ -16,6 +16,14 @@
     subscription_id: "{{ global_azure_subscription_id }}"
   register: entra_id_oauth2_existing_app
   delegate_to: localhost
+  ignore_errors: true
+
+- name: Report application lookup failure
+  ansible.builtin.fail:
+    msg: >-
+      Looking up the Entra ID application {{ item.server_name }} failed:
+      {{ entra_id_oauth2_existing_app.msg | default('no error message') | string | replace(global_azure_sp_secret, '********') }}
+  when: entra_id_oauth2_existing_app is failed
 
 - name: Show message app does not exist
   ansible.builtin.debug:
@@ -49,7 +57,15 @@
     state: present
   register: entra_id_oauth2_created_app
   delegate_to: localhost
+  ignore_errors: true
   when: entra_id_oauth2_existing_app.applications | length == 0
+
+- name: Report application creation failure
+  ansible.builtin.fail:
+    msg: >-
+      Creating the Entra ID application {{ item.server_name }} failed:
+      {{ entra_id_oauth2_created_app.msg | default('no error message') | string | replace(global_azure_sp_secret, '********') }}
+  when: entra_id_oauth2_created_app is failed
 
 - name: Set app_id to either existing or created app
   ansible.builtin.set_fact:
@@ -165,8 +181,20 @@
   retries: 8
   delay: 5
   until: entra_id_oauth2_secret.rc == 0
+  failed_when: false
   when:
     - entra_id_oauth2_force_secret_rotation | default(false) | bool or entra_id_oauth2_valid_keys | length == 0
+
+# stdout would be the new secret, so only stderr is reported.
+- name: Report client secret generation failure
+  ansible.builtin.fail:
+    msg: >-
+      Generating a client secret for {{ item.server_name }} failed after
+      {{ entra_id_oauth2_secret.attempts | default(1) }} attempt(s):
+      {{ entra_id_oauth2_secret.stderr_lines | default([]) | first | default('no error output') }}
+  when:
+    - entra_id_oauth2_secret is not skipped
+    - entra_id_oauth2_secret.rc | default(0) != 0
 
 - name: Wait 5 seconds after generating client secret to avoid concurrency issues
   ansible.builtin.pause:
