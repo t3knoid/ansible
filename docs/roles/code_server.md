@@ -15,7 +15,7 @@ Installs and configures code server.
 ## ⚙️ Defaults
 | Variable | Default Value | Description |
 |----------|---------------|-------------|
-| `code_server_version` | `4.141.0` |  |
+| `code_server_version` | `4.149.1` |  |
 | `code_server_check_update` | `true` |  |
 | `code_server_update_check_script_path` | `/usr/local/bin/check_code_server_update.sh` |  |
 | `code_server_update_metrics_path` | `"{{ node_exporter_setup_textfile_collector_dir | default('/var/lib/node_exporter/textfile') }}/code_server_update.prom"` |  |
