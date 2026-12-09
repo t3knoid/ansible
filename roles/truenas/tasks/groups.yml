@@ -2,8 +2,10 @@
 - name: Ensure local groups
   truenas_api:
     namespace: group
+    # Directory-service (AD) groups can share a local group's name.
     lookup:
       name: "{{ item.name }}"
+      local: true
     state: "{{ item.state | default('present') }}"
     config: "{{ item | dict2items | rejectattr('key', 'eq', 'state') | items2dict }}"
     create_only_keys: [gid]

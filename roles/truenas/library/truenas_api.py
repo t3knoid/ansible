@@ -327,6 +327,9 @@ options:
     description:
       - Map of config/lookup key to C(namespace:field). Names are replaced by ids through C(namespace.query).
       - "Example C({groups: 'group:name'})."
+      - "An entry can also be C({target: 'namespace:field', filters: [[field, op, value]]}) to narrow the query,
+        e.g. C({groups: {target: 'group:name', filters: [[local, '=', true]]}}) to ignore directory-service groups."
+      - A name that still matches more than one object is an error.
     type: dict
     default: {}
   no_create:
@@ -627,21 +630,48 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _name_to_id_spec(key, entry):
+    """Return (namespace, field, extra_filters) for a name_to_id entry.
+
+    An entry is either 'ns:field' or {'target': 'ns:field', 'filters': [[k, op, v], ...]}.
+    The filters narrow the query, e.g. [['local', '=', True]] so a directory-service
+    group with the same name as a local one is not picked.
+    """
+    filters = []
+    if isinstance(entry, dict):
+        target = entry.get("target")
+        filters = entry.get("filters") or []
+        if not isinstance(filters, list) or not all(isinstance(f, list) and len(f) == 3 for f in filters):
+            raise MiddlewareError("name_to_id entry '%s' filters must be a list of [field, op, value]" % key)
+    else:
+        target = entry
+    namespace, _, field = (target or "").partition(":")
+    if not namespace or not field:
+        raise MiddlewareError("name_to_id entry '%s' must look like namespace:field" % key)
+    return namespace, field, filters
+
+
 def resolve_names(tp, data, spec):
-    """Replace names by ids in `data` in place, following spec {key: 'ns:field'}."""
-    for key, target in (spec or {}).items():
+    """Replace names by ids in `data` in place, following spec {key: 'ns:field' | {target, filters}}."""
+    for key, entry in (spec or {}).items():
         if key not in data or data[key] is None:
             continue
-        namespace, _, field = target.partition(":")
-        if not field:
-            raise MiddlewareError("name_to_id entry '%s' must look like namespace:field" % key)
+        namespace, field, extra_filters = _name_to_id_spec(key, entry)
         value = data[key]
         names = value if isinstance(value, list) else [value]
         todo = [n for n in names if not _is_int(n)]
         if not todo:
             continue
-        rows = tp.call(namespace + ".query", [[field, "in", todo]])
-        mapping = dict((row[field], row["id"]) for row in rows)
+        rows = tp.call(namespace + ".query", [[field, "in", todo]] + extra_filters)
+        mapping = {}
+        for row in rows:
+            name = row[field]
+            if name in mapping and mapping[name] != row["id"]:
+                raise MiddlewareError(
+                    "%s: '%s' matches more than one object for '%s'; add filters to its name_to_id entry"
+                    % (namespace, name, key)
+                )
+            mapping[name] = row["id"]
         missing = [n for n in todo if n not in mapping]
         if missing:
             raise MiddlewareError("%s: %s not found for '%s'" % (namespace, ", ".join(map(str, missing)), key))
