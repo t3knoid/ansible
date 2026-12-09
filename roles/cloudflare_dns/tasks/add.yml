@@ -1,0 +1,80 @@
+---
+- name: Add Cloudflare CNAME records
+  when: cloudflare_dns_names | length > 0
+  run_once: true
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Validate Cloudflare DNS settings
+      ansible.builtin.import_tasks: validate.yml
+
+    # Read-only lookups. no_log keeps the bearer token out of verbose output;
+    # the asserts below report the API errors instead.
+    - name: Look up the Cloudflare zone
+      ansible.builtin.uri:
+        url: "{{ cloudflare_dns_api_url }}/zones?name={{ cloudflare_dns_zone | urlencode }}"
+        headers:
+          Authorization: "Bearer {{ cloudflare_dns_api_token }}"
+        return_content: true
+        status_code: [200, 400, 401, 403]
+      register: cloudflare_dns_zone_lookup
+      no_log: true
+      check_mode: false
+
+    - name: Verify the Cloudflare zone lookup
+      ansible.builtin.assert:
+        that:
+          - cloudflare_dns_zone_lookup.status == 200
+          - cloudflare_dns_zone_lookup.json.result | length == 1
+        fail_msg: >-
+          Could not find zone {{ cloudflare_dns_zone }} (HTTP {{ cloudflare_dns_zone_lookup.status }}):
+          {{ cloudflare_dns_zone_lookup.json.errors | default([]) | map(attribute='message') | join('; ')
+             or 'the token cannot see this zone' }}
+        quiet: true
+
+    - name: Look up existing records for each site
+      ansible.builtin.uri:
+        url: >-
+          {{ cloudflare_dns_api_url }}/zones/{{ cloudflare_dns_zone_lookup.json.result[0].id
+          }}/dns_records?name={{ item | urlencode }}
+        headers:
+          Authorization: "Bearer {{ cloudflare_dns_api_token }}"
+        return_content: true
+      loop: "{{ cloudflare_dns_names }}"
+      register: cloudflare_dns_existing
+      no_log: true
+      check_mode: false
+
+    - name: Refuse to replace records this role does not own
+      ansible.builtin.assert:
+        that:
+          - cloudflare_dns_conflicts | length == 0
+        fail_msg: >-
+          These names already have records that would be replaced:
+          {{ cloudflare_dns_conflicts | join(', ') }}. Remove them in Cloudflare, set
+          "cloudflare: false" on the site, or set cloudflare_dns_allow_update: true to
+          retarget an existing CNAME.
+        quiet: true
+      vars:
+        cloudflare_dns_conflicts: >-
+          {%- set out = [] -%}
+          {%- for result in cloudflare_dns_existing.results -%}
+          {%-   for rec in result.json.result -%}
+          {%-     if rec.type != 'CNAME' or (rec.content | lower != cloudflare_dns_target | lower and not cloudflare_dns_allow_update) -%}
+          {%-       set _ = out.append(rec.name ~ ' (' ~ rec.type ~ ' ' ~ rec.content ~ ')') -%}
+          {%-     endif -%}
+          {%-   endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Ensure CNAME records exist
+      community.general.cloudflare_dns:
+        api_token: "{{ cloudflare_dns_api_token }}"
+        zone: "{{ cloudflare_dns_zone }}"
+        record: "{{ item }}"
+        type: CNAME
+        value: "{{ cloudflare_dns_target }}"
+        proxied: "{{ cloudflare_dns_proxied }}"
+        ttl: "{{ cloudflare_dns_ttl }}"
+        state: present
+      loop: "{{ cloudflare_dns_names }}"

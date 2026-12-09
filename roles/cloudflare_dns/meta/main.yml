@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  author: Frank Refol
+  role_name: cloudflare_dns
+  description: >
+    Manages public Cloudflare CNAME records for reverse proxy sites. Record names come from
+    rproxy_setup_sites server_name values. Runs against the Cloudflare API from the controller.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - all
+dependencies: []

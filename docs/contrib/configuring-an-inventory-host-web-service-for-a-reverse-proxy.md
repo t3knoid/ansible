@@ -10,14 +10,15 @@ This runbook covers required updates in:
 - `inventory/<inventory_name>/host_vars/<service_host>.yml` or the inventory's existing shared vars file
 - `roles/global/vars/main.yml` when the service host does not already have an IP address entry
 
-It also includes the required DNS deployment, certificate generation, and certificate staging steps.
+It also includes the required local and public DNS deployment, certificate generation, and certificate staging steps.
 
 ## Prerequisites
 
 - The web service is running and reachable from the backend proxy hosts on its configured port.
 - The reverse proxy hosts are provisioned and accessible over SSH with privilege escalation.
 - Pi-hole connection values and credentials used by the DNS playbooks are already configured in global vars/vault.
-- Public DNS for the site points to the frontend, directly or through the existing Cloudflare configuration. The Pi-hole CNAME configures local DNS; it does not create public DNS records.
+- `global_cloudflare_api_token` is set in `roles/global/defaults/main/vault.yml` (`ansible-vault edit roles/global/defaults/main/vault.yml`). Use a Cloudflare API token limited to **Zone → DNS → Edit** on `refol.us`, not the Global API Key.
+- Cloudflare proxies the zone apex `refol.us` to the frontend. Site CNAMEs point to the apex. The Pi-hole CNAME configures local DNS; the Cloudflare CNAME configures public DNS.
 - The certificate host has certbot and its nginx plugin installed. Public DNS and HTTP access to the ACME challenge endpoint must allow Let's Encrypt validation.
 - Firewall rules allow HTTPS traffic to the frontend, HTTP traffic from the frontend to the backend proxies, and traffic from the backend proxies to the service port.
 
@@ -118,6 +119,7 @@ Settings:
 | `restricted` | `true`, `false` | `false` | Enables frontend IP restrictions and HTTP Basic authentication using the existing `.htpasswd` file. |
 | `use_oauth2` | `true`, `false` | `false` when omitted by the configuration task | Enables the separate OAuth2 integration. Leave disabled for this runbook. |
 | `enable` | `true`, `false` | Set explicitly | Creates or removes the site's `sites-enabled` link. |
+| `cloudflare` | `true`, `false` | `true` | Creates a public Cloudflare CNAME for the site. Set `false` for LAN-only sites. |
 | `rproxy_setup_cloudflare_only` | `true`, `false` | `true` | Role-level frontend restriction to Cloudflare and built-in LAN ranges, separate from `restricted`. |
 | `certs_staging` | `true`, `false` | `false` | Uses the Let's Encrypt staging service when enabled. Staging certificates are not publicly trusted. |
 | `certs_home` | Directory path | `/data/letsencrypt` | Certbot certificate storage on the certificate host. |
@@ -140,6 +142,14 @@ ansible-playbook -i inventory/<inventory_name>/inventory.ini playbooks/dns/add_c
 ```
 
 For the example above, replace `<service_host>` with `ecube-2`.
+
+Create the public Cloudflare CNAME for each of the host's sites:
+
+```bash
+ansible-playbook -i inventory/<inventory_name>/inventory.ini playbooks/dns/add_cloudflare_cname.yml --limit <service_host> -u ansible
+```
+
+This runs on the Ansible controller against the Cloudflare API. Each `server_name` in the host's `rproxy_setup_sites` becomes a proxied CNAME to `refol.us`, unless the site sets `cloudflare: false`. The play fails without changing anything if a name already has a record of another type, or a CNAME that points elsewhere. Set `cloudflare_dns_allow_update: true` only to retarget such a CNAME intentionally. Run this step before certificate generation; Let's Encrypt validates through public DNS.
 
 If the proxy infrastructure has not already been set up, run:
 
@@ -198,6 +208,7 @@ From a client using Pi-hole, verify the local CNAME. From an allowed client netw
 
 ```bash
 dig <server_name> CNAME
+dig @1.1.1.1 <server_name>
 curl -I https://<server_name>
 ```
 
@@ -212,6 +223,8 @@ Behavior checks:
 ## Troubleshooting
 
 - CNAME not created: verify the target host is in `cname`, its `pihole_cname_entries` value is set, and the DNS deployment selected that host.
+- Cloudflare play fails: an `HTTP 403` or `zone` error means the token is missing, wrong, or not scoped to `refol.us`. A "would be replaced" error lists records that already exist in Cloudflare; resolve them there or opt the site out.
+- Public name does not resolve or returns 403 from outside: verify the Cloudflare CNAME exists and is proxied. The frontend accepts only Cloudflare and LAN addresses while `rproxy_setup_cloudflare_only` is true.
 - No hosts matched or no site deployed: verify the service host is in `vms` or `baremetal`, has an effective `rproxy_setup_sites` list, and is not excluded by `--limit`.
 - Default site or wrong application: verify DNS, `server_name`, enabled site links on every proxy, and duplicate site definitions.
 - 502/504 response: verify backend proxies can reach the service address and port, the service listens beyond localhost, and the frontend can reach the backend proxies on port 80.

@@ -35,6 +35,15 @@ ansible-playbook playbooks/dns/delete_cname_entry.yml --limit retired-0 --list-h
 ansible-playbook playbooks/dns/delete_cname_entry.yml --limit retired-0
 ```
 
+Remove the public Cloudflare CNAMEs for the host's `rproxy_setup_sites` the same way:
+
+```bash
+ansible-playbook playbooks/dns/delete_cloudflare_cname.yml --limit retired-0 --list-hosts
+ansible-playbook playbooks/dns/delete_cloudflare_cname.yml --limit retired-0
+```
+
+It deletes only CNAMEs that point to `refol.us` for those site names. Sites set to `cloudflare: false` are skipped.
+
 This play targets `cname` and deletes the configured entries for the selected host. Confirm membership and the complete entry list before running it. An alias may point to a shared reverse proxy rather than directly to the retired VM; inspect the service's records, not just aliases whose target is the VM's FQDN. Check external DNS, other DNS zones, AAAA/PTR records, and DHCP reservations separately where applicable. Do not delete shared service records.
 
 Remove retired aliases from their repository definitions after the API operation succeeds so a later DNS deployment cannot recreate them.
