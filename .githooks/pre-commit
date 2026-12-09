@@ -1,0 +1,26 @@
+#!/bin/sh
+# Refuse to commit an Ansible vault file that is not encrypted.
+#
+# Checks the staged (index) content of every added, copied, modified or
+# renamed file named vault.yml or vault.yaml. Enable once per clone with:
+#   git config core.hooksPath .githooks
+
+status=0
+git diff --cached --name-only --diff-filter=ACMR -z |
+  tr '\0' '\n' > "${TMPDIR:-/tmp}/vault-check.$$"
+
+while IFS= read -r path; do
+  case "${path##*/}" in
+    vault.yml | vault.yaml) ;;
+    *) continue ;;
+  esac
+  if ! git show ":$path" | head -n 1 | grep -q '^\$ANSIBLE_VAULT;'; then
+    echo "pre-commit: $path is not encrypted." >&2
+    echo "  Encrypt it, then stage it again:" >&2
+    echo "    ansible-vault encrypt '$path' && git add '$path'" >&2
+    status=1
+  fi
+done < "${TMPDIR:-/tmp}/vault-check.$$"
+rm -f "${TMPDIR:-/tmp}/vault-check.$$"
+
+exit $status
