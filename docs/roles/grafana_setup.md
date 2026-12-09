@@ -80,6 +80,8 @@ Install and configure Grafana on Debian/Ubuntu
 | `grafana_setup_backup_dir` | `"{{ grafana_setup_mount_point }}/grafana"` |  |
 | `grafana_setup_backup_path` | `"{{ grafana_setup_backup_dir }}/{{ grafana_setup_backup_filename }}"` |  |
 | `grafana_setup_restore_path` | `""` |  |
+| `grafana_setup_backup_before_upgrade` | `true` | version migrates the schema on first start, which the old version cannot use. |
+| `grafana_setup_keep_versions` | `2` | one. The default keeps the previous version for rollback. 0 disables cleanup. |
 | `grafana_setup_ldap_server` | `"192.168.20.251"` | LDAP settings |
 | `grafana_setup_ldap_port` | `389` |  |
 | `grafana_setup_ldap_use_tls` | `false` |  |
@@ -103,6 +105,8 @@ _No constant variables found._
 - Update pg_hba.conf to allow password access using host ip address
 - Update pg_hba.conf to allow password access using the database host ip address
 - Install required packages
+- Read the running Grafana version
+- Back up the Grafana database before changing versions
 - Check whether this Grafana version is already installed
 - Download and extract Grafana
 - Create symlink to Grafana installation
@@ -127,7 +131,13 @@ _No constant variables found._
 - Set ownership for Grafana directory
 - Create Grafana systemd service file
 - Enable and start Grafana service
+- Apply pending Grafana restarts
 - Wait for Grafana web site to be ready
+- Restart Grafana when it is running a different version
+- Wait for Grafana after the version restart
+- Verify Grafana is running the configured version
+- Find Grafana install directories
+- Remove old Grafana install directories
 - Configure Grafana update check
 
 ## 🔔 Handlers
