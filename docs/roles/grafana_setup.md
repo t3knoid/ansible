@@ -17,8 +17,10 @@ Install and configure Grafana on Debian/Ubuntu
 |----------|---------------|-------------|
 | `grafana_setup_version` | `"12.2.0"` |  |
 | `grafana_setup_edition` | `"grafana-enterprise"` |  |
-| `grafana_setup_tgz_file` | `"{{ grafana_setup_edition }}_{{ grafana_setup_version }}_17949786146_linux_amd64.tar.gz"` |  |
-| `grafana_setup_dl_url` | `"https://dl.grafana.com/{{ grafana_setup_edition }}/release/{{ grafana_setup_version }}/{{ grafana_setup_tgz_file }}"` |  |
+| `grafana_setup_api_url` | `"https://grafana.com/api/downloads/{{ grafana_setup_edition }}/versions/{{ grafana_setup_version }}/packages"` | SHA-256 are looked up from Grafana's download API for this version. |
+| `grafana_setup_arch` | `"{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'armv7'}[ansible_facts['architecture'] | default('x86_64')] | default('amd64') }}"` |  |
+| `grafana_setup_dl_url` | `""` | The checksum is optional: "sha256:<hex>". |
+| `grafana_setup_dl_checksum` | `""` |  |
 | `grafana_setup_install_dir` | `"/opt/grafana-{{ grafana_setup_version }}"` |  |
 | `grafana_setup_bin_path` | `"{{ grafana_setup_install_dir }}/bin/grafana server"` |  |
 | `grafana_setup_http_port` | `3000` |  |
@@ -100,7 +102,8 @@ _No constant variables found._
 - Update pg_hba.conf to allow password access using host ip address
 - Update pg_hba.conf to allow password access using the database host ip address
 - Install required packages
-- Download and Extract Grafana
+- Check whether this Grafana version is already installed
+- Download and extract Grafana
 - Create symlink to Grafana installation
 - Create Grafana data directory
 - Create Grafana log directory

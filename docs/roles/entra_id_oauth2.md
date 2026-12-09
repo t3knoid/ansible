@@ -17,6 +17,7 @@ Configures entra_id settings for oAuth2-enabled sites.
 |----------|---------------|-------------|
 | `entra_id_oauth2_secret_expiry_offset_days` | `90` | Number of days to add to current date for secret expiry |
 | `entra_id_oauth2_force_secret_rotation` | `false` | Delete all existing app credentials and generate a replacement when enabled. |
+| `entra_id_oauth2_sp_secret_warn_days` | `30` | expires within this many days. 0 disables the check. |
 
 ## 📦 Vars
 _No constant variables found._
@@ -24,6 +25,9 @@ _No constant variables found._
 ## 📑 Tasks
 - Calculate secret expiry offset from today
 - Login with service principal
+- Report service principal login failure
+- Read the Ansible management app's credential metadata
+- Warn when the Ansible management app's secret expires soon
 - Register Entra ID application for each site
 - Build updated list with secrets
 - Append each site with injected secret
