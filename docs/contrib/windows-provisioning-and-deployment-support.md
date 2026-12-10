@@ -18,12 +18,12 @@ Windows should follow the same path as Linux:
 | Area | Status | Where |
 | --- | --- | --- |
 | OS catalog entries (`win_2022_server`, `win_11_business`) | Present. Win 11 template name set on branch; Server 2022 has no template | [roles/global/defaults/main/main.yml](../../roles/global/defaults/main/main.yml) |
-| Template inventory (`win11` group, `template.win_11_business`) | On branch, needs fixes (see below) | `inventory/template/` |
-| Win 11 template role (`win11_business`) | On branch, **not working** | `roles/win11_business/` |
+| Template inventory (`win11` group, `template.win_11_business`) | Done; host `w11b-template` | `inventory/template/` |
+| Win 11 template role (`win11_business`) | Known issues fixed; not yet run end to end | `roles/win11_business/` |
 | Template playbook | On branch, not yet run | [playbooks/template/create_win11_business_template.yml](../../playbooks/template/create_win11_business_template.yml) |
 | Server 2022 template | Not started | — |
 | Clone and provision (`vms` role, Terraform) | Linux only: relies on cloud-init | [roles/vms/tasks/](../../roles/vms/tasks/) |
-| Ansible connection to Windows (WinRM or OpenSSH) | Not defined; no Python dependency in `requirements.txt` | [requirements.txt](../../requirements.txt), inventory `group_vars` |
+| Ansible connection to Windows | WinRM (`psrp`, HTTPS 5986) chosen and enabled in the template; `pypsrp` in `requirements.txt`; `group_vars` not yet written | [requirements.txt](../../requirements.txt), inventory `group_vars` |
 | AD inventory (`ad0`, `windows` group) | Exists, but `ad0` was not provisioned by this workflow | [inventory/ad/](../../inventory/ad/) |
 | Domain join | Linux only (realmd and sssd) | `playbooks/ad/join_domain.yml` |
 | Windows service roles | `tinyproxy_client` supports Windows | [roles/tinyproxy_client/tasks/windows.yml](../../roles/tinyproxy_client/tasks/windows.yml) |
@@ -34,18 +34,18 @@ Windows should follow the same path as Linux:
 
 These must be fixed before the role can run.
 
-- [ ] **Two variable prefixes.** Some tasks and the whole `autounattend.xml.j2` use `windows11_business_template_*`, while defaults define `win11_business_template_*`. Pick one, preferably `win11_business_*` to match the role directory, as ansible-lint's `var-naming[no-role-prefix]` expects.
-- [ ] **Undefined variables.** These are referenced but have no default: `win11_business_template_cores`, `_sockets`, `_machine_type`, `_iso_storage`, `_vmid` (in the `windows11_*` form). The `template.win_11_business` entry also has no `iso` key, but `win11_business_template_iso_file` reads `.iso`. Get the ISO name from `global_os.win_11_business.iso` instead.
-- [ ] **Unused setting.** `disk_size_gb` is set in inventory but not mapped to a default (`win11_business_template_disk_size_gb`).
+- [x] **Two variable prefixes.** Some tasks and the whole `autounattend.xml.j2` use `windows11_business_template_*`, while defaults define `win11_business_template_*`. Pick one, preferably `win11_business_*` to match the role directory, as ansible-lint's `var-naming[no-role-prefix]` expects.
+- [x] **Undefined variables.** These are referenced but have no default: `win11_business_template_cores`, `_sockets`, `_machine_type`, `_iso_storage`, `_vmid` (in the `windows11_*` form). The `template.win_11_business` entry also has no `iso` key, but `win11_business_template_iso_file` reads `.iso`. Get the ISO name from `global_os.win_11_business.iso` instead.
+- [x] **Unused setting.** `disk_size_gb` is set in inventory but not mapped to a default (`win11_business_template_disk_size_gb`).
 - [x] **Template host name mismatch.** The inventory host is `win11-template`, but the VM name is `win11-business-template`. Either name works; make them agree, and add the host to `global_hosts` if the global role is applied.
-- [ ] **Role name mismatch.** In `meta/main.yml`, `role_name: win11_business_template` does not match the directory `win11_business`.
-- [ ] **No VirtIO storage driver at install time.** The disk is on `virtio-scsi-pci`, which Windows Setup can't see without the `vioscsi` driver. Make the VirtIO ISO required, and add a `Microsoft-Windows-PnpCustomizationsWinPE` `DriverPaths` entry for the VirtIO CD (for example, `E:\vioscsi\w11\amd64`). Alternatively, use SATA for the install and switch later.
-- [ ] **No remote management after install.** Nothing turns on WinRM or OpenSSH, or installs the QEMU guest agent and VirtIO drivers. Add `FirstLogonCommands` (or a `SetupComplete.cmd`) for these.
-- [ ] **Plaintext admin password on Proxmox.** It's written to `/var/lib/vz/snippets/` with mode `0644`. Use `0600`, store the password in Vault, and delete the XML and ISO after the build.
-- [ ] **Always reports "ok".** Every `qm` task has `changed_when: false`, and most run on every pass. Check the VM config first (`qm config`) so reruns are idempotent, or keep the role create-only and rely on `remove_existing`.
-- [ ] **No sysprep step.** The run stops at a manual pause. Automate `sysprep /generalize /oobe /shutdown` (for example, by a `FirstLogonCommands` step, or WinRM after install), then wait for the VM to stop and run `qm template`.
-- [ ] **Catalog type.** `global_os.win_11_business.type` is `server`. Use `desktop` (or another value) if anything branches on it.
-- [ ] **Missing trailing newline** in `tasks/main.yml`.
+- [x] **Role name mismatch.** In `meta/main.yml`, `role_name: win11_business_template` does not match the directory `win11_business`.
+- [x] **No VirtIO storage driver at install time.** The disk is on `virtio-scsi-pci`, which Windows Setup can't see without the `vioscsi` driver. Make the VirtIO ISO required, and add a `Microsoft-Windows-PnpCustomizationsWinPE` `DriverPaths` entry for the VirtIO CD (for example, `E:\vioscsi\w11\amd64`). Alternatively, use SATA for the install and switch later.
+- [x] **No remote management after install.** Nothing turns on WinRM or OpenSSH, or installs the QEMU guest agent and VirtIO drivers. Add `FirstLogonCommands` (or a `SetupComplete.cmd`) for these.
+- [x] **Plaintext admin password on Proxmox.** It's written to `/var/lib/vz/snippets/` with mode `0644`. Use `0600`, store the password in Vault, and delete the XML and ISO after the build.
+- [x] **Always reports "ok".** Every `qm` task has `changed_when: false`, and most run on every pass. Check the VM config first (`qm config`) so reruns are idempotent, or keep the role create-only and rely on `remove_existing`.
+- [x] **No sysprep step.** The run stops at a manual pause. Automate `sysprep /generalize /oobe /shutdown` (for example, by a `FirstLogonCommands` step, or WinRM after install), then wait for the VM to stop and run `qm template`.
+- [x] **Catalog type.** `global_os.win_11_business.type` is `server`. Use `desktop` (or another value) if anything branches on it.
+- [x] **Missing trailing newline** in `tasks/main.yml`.
 
 ### Deliverables
 
@@ -56,9 +56,9 @@ These must be fixed before the role can run.
 
 ## Phase 2: Connection and Dependencies
 
-- [ ] Choose a transport. **OpenSSH** reuses the existing SSH keys and `known_hosts` handling and needs no new Python packages. **WinRM** needs `pywinrm`, or `pypsrp` for Kerberos/NTLM.
+- [x] Choose a transport. **Decided: WinRM with the `psrp` plugin over HTTPS**; see the architecture document. **OpenSSH** reuses the existing SSH keys and `known_hosts` handling and needs no new Python packages. **WinRM** needs `pywinrm`, or `pypsrp` for Kerberos/NTLM.
 - [ ] Add `group_vars` for the `windows` group: `ansible_connection`, `ansible_shell_type: powershell` (with SSH), `ansible_become_method: runas`.
-- [ ] Add any Python requirement to [requirements.txt](../../requirements.txt), and confirm `ansible.windows` and `community.windows` are available (both ship with `ansible==12.0.0`).
+- [x] Add any Python requirement to [requirements.txt](../../requirements.txt), and confirm `ansible.windows` and `community.windows` are available (both ship with `ansible==12.0.0`).
 - [ ] Exclude Windows from Linux-only plays. Several playbooks target `linux` or `all` and call `ansible.builtin` modules that won't run on Windows. Make sure Windows hosts aren't members of `linux`.
 
 ## Phase 3: Clone and Provision
