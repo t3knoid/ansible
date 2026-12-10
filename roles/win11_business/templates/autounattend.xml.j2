@@ -11,6 +11,20 @@
       <UserLocale>{{ win11_business_template_autounattend_language }}</UserLocale>
     </component>
 
+    <!-- VirtIO drivers from the VirtIO ISO: vioscsi lets Setup see the virtio-scsi disk. -->
+    <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <DriverPaths>
+{% for letter in win11_business_template_virtio_drive_letters %}
+{% set letter_index = loop.index0 %}
+{% for driver in win11_business_template_virtio_drivers %}
+        <PathAndCredentials wcm:action="add" wcm:keyValue="{{ letter_index * (win11_business_template_virtio_drivers | length) + loop.index }}">
+          <Path>{{ letter }}:\{{ driver }}\{{ win11_business_template_virtio_os_folder }}\amd64</Path>
+        </PathAndCredentials>
+{% endfor %}
+{% endfor %}
+      </DriverPaths>
+    </component>
+
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
       <DiskConfiguration>
         <Disk wcm:action="add">

@@ -19,7 +19,19 @@ win11_business_template_ostype: "{{ win11_business_template.ostype | default('wi
 # q35 is required for the TPM and recommended for Windows 11 guests.
 win11_business_template_machine_type: "{{ win11_business_template.machine_type | default('q35', true) }}"
 win11_business_template_iso_file: "{{ global_os[win11_business_template_os].iso }}"
-win11_business_template_virtio_iso_file: ""
+# VirtIO driver ISO (from https://fedorapeople.org/groups/virt/virtio-win/) on
+# win11_business_template_iso_storage. Required: Windows Setup needs vioscsi to see the
+# virtio-scsi disk.
+win11_business_template_virtio_iso_file: "{{ win11_business_template.virtio_iso | default('') }}"
+# Drivers loaded from the VirtIO ISO during Windows Setup, and added to the installed OS.
+win11_business_template_virtio_drivers:
+  - vioscsi
+  - NetKVM
+# Folder name for the Windows release in the VirtIO ISO (<driver>\<folder>\amd64).
+win11_business_template_virtio_os_folder: w11
+# Windows PE gives CD drives letters in an order we can't control, so every candidate
+# letter is listed. Setup skips paths that don't exist.
+win11_business_template_virtio_drive_letters: [D, E, F, G]
 
 win11_business_template_use_autounattend: true
 win11_business_template_autounattend_template: autounattend.xml.j2

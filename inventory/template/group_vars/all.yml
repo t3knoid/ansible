@@ -23,4 +23,5 @@ template:
     cpu_type: host
     cores: 2
     ostype: win11
+    virtio_iso: virtio-win.iso
     proxmox_node: pve-2

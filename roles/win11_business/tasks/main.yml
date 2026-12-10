@@ -95,6 +95,44 @@
   changed_when: false
   when: win11_business_template_enable_tpm
 
+- name: Validate VirtIO driver ISO is set
+  ansible.builtin.assert:
+    that:
+      - win11_business_template_virtio_iso_file | length > 0
+    fail_msg: >-
+      Set template.win_11_business.virtio_iso (or win11_business_template_virtio_iso_file)
+      to the VirtIO driver ISO name. Windows Setup can't see the virtio-scsi disk without it.
+
+- name: Resolve ISO paths on Proxmox storage
+  ansible.builtin.command:
+    argv:
+      - pvesm
+      - path
+      - "{{ win11_business_template_iso_storage }}:iso/{{ item }}"
+  loop:
+    - "{{ win11_business_template_iso_file }}"
+    - "{{ win11_business_template_virtio_iso_file }}"
+  register: win11_business_template_iso_paths
+  changed_when: false
+
+- name: Check ISOs exist on Proxmox storage
+  ansible.builtin.stat:
+    path: "{{ item.stdout }}"
+  loop: "{{ win11_business_template_iso_paths.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: win11_business_template_iso_stats
+
+- name: Validate ISOs exist on Proxmox storage
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: "ISO not found on Proxmox storage: {{ item.stat.path | default(item.item.stdout) }}"
+    quiet: true
+  loop: "{{ win11_business_template_iso_stats.results }}"
+  loop_control:
+    label: "{{ item.item.item }}"
+
 - name: Attach Windows 11 ISO
   ansible.builtin.command: >
     qm set {{ win11_business_template_vmid }} --ide2 {{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_iso_file }},media=cdrom
@@ -155,7 +193,6 @@
   ansible.builtin.command: >
     qm set {{ win11_business_template_vmid }} --ide3 {{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_virtio_iso_file }},media=cdrom
   changed_when: false
-  when: win11_business_template_virtio_iso_file | length > 0
 
 - name: Configure boot order
   ansible.builtin.command: >
