@@ -164,7 +164,9 @@
   ansible.builtin.template:
     src: "{{ win11_business_template_autounattend_template }}"
     dest: "{{ win11_business_template_autounattend_xml_path }}"
-    mode: '0644'
+    owner: root
+    group: root
+    mode: '0600'
   diff: false  # the file contains passwords
   register: win11_business_template_autounattend_xml
   when: win11_business_template_use_autounattend
@@ -173,7 +175,9 @@
   ansible.builtin.template:
     src: "{{ win11_business_template_firstlogon_template }}"
     dest: "{{ win11_business_template_firstlogon_script_path }}"
-    mode: '0644'
+    owner: root
+    group: root
+    mode: '0600'
     newline_sequence: "\r\n"
   register: win11_business_template_firstlogon_script
   when: win11_business_template_use_autounattend
@@ -204,6 +208,14 @@
       not win11_business_template_autounattend_iso.stat.exists
       or win11_business_template_autounattend_xml is changed
       or win11_business_template_firstlogon_script is changed
+
+- name: Restrict the autounattend ISO to root
+  ansible.builtin.file:
+    path: "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
+    owner: root
+    group: root
+    mode: '0600'
+  when: win11_business_template_use_autounattend
 
 - name: Attach autounattend ISO
   ansible.builtin.command:
@@ -239,6 +251,46 @@
       Wait for Windows 11 setup and the first logon script to finish
       (log: C:\Windows\Temp\firstlogon.log), then run sysprep /generalize /oobe /shutdown inside the VM. Press Enter to continue.
   when: win11_business_template_pause_for_install
+
+# The autounattend XML and ISO hold the account passwords in plain text. Remove them once
+# the install is finished: after the operator pause, or before converting to a template.
+- name: Remove autounattend files after the install
+  when:
+    - win11_business_template_use_autounattend
+    - win11_business_template_cleanup_autounattend
+    - win11_business_template_pause_for_install or win11_business_template_set_template
+  block:
+    - name: Wait for the VM to shut down after sysprep
+      ansible.builtin.command:
+        argv:
+          - qm
+          - status
+          - "{{ win11_business_template_vmid }}"
+      register: win11_business_template_vm_status
+      until: "'stopped' in win11_business_template_vm_status.stdout"
+      retries: "{{ win11_business_template_shutdown_wait_retries }}"
+      delay: "{{ win11_business_template_shutdown_wait_delay }}"
+      changed_when: false
+
+    - name: Detach the autounattend ISO
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --delete
+          - ide1
+      changed_when: true
+
+    - name: Delete the autounattend ISO, XML and first logon script
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
+        - "{{ win11_business_template_autounattend_xml_path }}"
+        - "{{ win11_business_template_firstlogon_script_path }}"
+
 - name: Convert VM to template
   ansible.builtin.command: "qm template {{ win11_business_template_vmid }}"
   changed_when: false

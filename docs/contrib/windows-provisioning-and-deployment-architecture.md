@@ -80,6 +80,7 @@ sequenceDiagram
     W->>W: FirstLogonCommands: run firstlogon.ps1
     Note over W: VirtIO drivers + QEMU guest agent,<br/>network set to Private,<br/>WinRM HTTPS listener on 5986
     R-->>W: (pause) operator runs sysprep, VM shuts down
+    R->>P: Wait for VM stopped, detach and delete autounattend ISO, XML, script
     R->>P: qm template
 ```
 
@@ -337,7 +338,7 @@ ansible-playbook -i $INV playbooks/fproxy/configure_fproxy_windows_client.yml --
 
 ## Security
 
-- **Shared service account**: Windows and Ubuntu hosts share one account name and password, for convenience. Anyone with that password can log on to every host, so it must stay in the global vault, and rotating it means rebuilding both templates and updating existing hosts. During the template build it is written in plain text into the autounattend XML on the Proxmox node (the account password, the Administrator password and the auto-logon). Those files must be removed after the build. The auto-logon is limited to one logon (`LogonCount` 1); check that `AutoAdminLogon` and `DefaultPassword` are gone from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon` before running sysprep.
+- **Shared service account**: Windows and Ubuntu hosts share one account name and password, for convenience. Anyone with that password can log on to every host, so it must stay in the global vault, and rotating it means rebuilding both templates and updating existing hosts. During the template build it is written in plain text into the autounattend XML on the Proxmox node (the account password, the Administrator password and the auto-logon). The XML, the first logon script and the autounattend ISO are owned by root with mode `0600`, and the role deletes them (after detaching the ISO) once the VM has shut down after sysprep. Cleanup runs when `win11_business_template_pause_for_install` or `win11_business_template_set_template` is true and `win11_business_template_cleanup_autounattend` is left on. If a build fails before then, the files stay behind; rerun the build or delete `autounattend-<vmid>.*` and `firstlogon-<vmid>.ps1` by hand. Never put the password in the inventory or on the command line. The auto-logon is limited to one logon (`LogonCount` 1); check that `AutoAdminLogon` and `DefaultPassword` are gone from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon` before running sysprep.
 - **Driver trust**: `firstlogon.ps1` adds the VirtIO driver signer's certificate to `TrustedPublisher`. It takes the certificate from the VirtIO ISO you supply, so only use ISOs downloaded from the official VirtIO source.
 - **WinRM**: HTTPS only from the control node, with Basic authentication and `AllowUnencrypted` left disabled. Certificate validation is off while listeners use self-signed certificates; turn it on with `ansible_psrp_ca_cert` once they're CA-issued.
 - **`LocalAccountTokenFilterPolicy`** is set to 1 so local admin accounts get a full token over WinRM. It widens what a stolen local admin password can do remotely; once hosts are domain-joined and managed with domain accounts, it can be set back to 0.

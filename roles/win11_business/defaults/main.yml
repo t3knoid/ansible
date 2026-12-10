@@ -83,3 +83,8 @@ win11_business_template_start_vm: true
 win11_business_template_pause_for_install: false
 win11_business_template_remove_existing: false
 win11_business_template_set_template: false
+# Delete the autounattend ISO, XML and script (they hold passwords) once the install is
+# finished. Runs after the pause or before template conversion, once the VM has stopped.
+win11_business_template_cleanup_autounattend: true
+win11_business_template_shutdown_wait_retries: 120
+win11_business_template_shutdown_wait_delay: 15
