@@ -1,6 +1,6 @@
 ---
 galaxy_info:
-  role_name: win11_business_template
+  role_name: win11_business
   author: Francis Refol
   description: Creates a Windows 11 Business VM in Proxmox and prepares it for template conversion.
   license: MIT
