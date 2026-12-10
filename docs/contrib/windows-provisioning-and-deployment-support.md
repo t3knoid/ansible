@@ -20,7 +20,7 @@ Windows should follow the same path as Linux:
 | OS catalog entries (`win_2022_server`, `win_11_business`) | Present. Win 11 template name set on branch; Server 2022 has no template | [roles/global/defaults/main/main.yml](../../roles/global/defaults/main/main.yml) |
 | Template inventory (`win11` group, `template.win_11_business`) | On branch, needs fixes (see below) | `inventory/template/` |
 | Win 11 template role (`win11_business`) | On branch, **not working** | `roles/win11_business/` |
-| Template playbook | Missing | `playbooks/template/` |
+| Template playbook | On branch, not yet run | [playbooks/template/create_win11_business_template.yml](../../playbooks/template/create_win11_business_template.yml) |
 | Server 2022 template | Not started | — |
 | Clone and provision (`vms` role, Terraform) | Linux only: relies on cloud-init | [roles/vms/tasks/](../../roles/vms/tasks/) |
 | Ansible connection to Windows (WinRM or OpenSSH) | Not defined; no Python dependency in `requirements.txt` | [requirements.txt](../../requirements.txt), inventory `group_vars` |
@@ -37,7 +37,7 @@ These must be fixed before the role can run.
 - [ ] **Two variable prefixes.** Some tasks and the whole `autounattend.xml.j2` use `windows11_business_template_*`, while defaults define `win11_business_template_*`. Pick one, preferably `win11_business_*` to match the role directory, as ansible-lint's `var-naming[no-role-prefix]` expects.
 - [ ] **Undefined variables.** These are referenced but have no default: `win11_business_template_cores`, `_sockets`, `_machine_type`, `_iso_storage`, `_vmid` (in the `windows11_*` form). The `template.win_11_business` entry also has no `iso` key, but `win11_business_template_iso_file` reads `.iso`. Get the ISO name from `global_os.win_11_business.iso` instead.
 - [ ] **Unused setting.** `disk_size_gb` is set in inventory but not mapped to a default (`win11_business_template_disk_size_gb`).
-- [ ] **Template host name mismatch.** The inventory host is `win11-template`, but the VM name is `win11-business-template`. Either name works; make them agree, and add the host to `global_hosts` if the global role is applied.
+- [x] **Template host name mismatch.** The inventory host is `win11-template`, but the VM name is `win11-business-template`. Either name works; make them agree, and add the host to `global_hosts` if the global role is applied.
 - [ ] **Role name mismatch.** In `meta/main.yml`, `role_name: win11_business_template` does not match the directory `win11_business`.
 - [ ] **No VirtIO storage driver at install time.** The disk is on `virtio-scsi-pci`, which Windows Setup can't see without the `vioscsi` driver. Make the VirtIO ISO required, and add a `Microsoft-Windows-PnpCustomizationsWinPE` `DriverPaths` entry for the VirtIO CD (for example, `E:\vioscsi\w11\amd64`). Alternatively, use SATA for the install and switch later.
 - [ ] **No remote management after install.** Nothing turns on WinRM or OpenSSH, or installs the QEMU guest agent and VirtIO drivers. Add `FirstLogonCommands` (or a `SetupComplete.cmd`) for these.
@@ -50,7 +50,7 @@ These must be fixed before the role can run.
 ### Deliverables
 
 - [ ] `roles/win11_business` builds a template unattended, from ISO to `qm template`.
-- [ ] `playbooks/template/create_win11_business_template.yml`, modeled on [create_ubuntu_24_04_server_template.yml](../../playbooks/template/create_ubuntu_24_04_server_template.yml) and run against the Proxmox node.
+- [x] `playbooks/template/create_win11_business_template.yml`, modeled on [create_ubuntu_24_04_server_template.yml](../../playbooks/template/create_ubuntu_24_04_server_template.yml) and run against the Proxmox node.
 - [ ] Generated role docs (see [adding-a-new-ansible-role.md](adding-a-new-ansible-role.md)).
 - [ ] The ISO staging step (Windows and VirtIO ISOs on Proxmox storage) is documented or automated.
 

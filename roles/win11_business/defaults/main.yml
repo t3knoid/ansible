@@ -43,7 +43,10 @@ win11_business_template_ansible_password: "{{ global_vm_template_user_password }
 # Password for the built-in Administrator account, which stays disabled on Windows 11.
 win11_business_template_autounattend_admin_password: "{{ win11_business_template_ansible_password }}"
 win11_business_template_autounattend_product_key: ""
-win11_business_template_autounattend_computer_name: "{{ win11_business_template.name }}"
+# Windows computer name of the template VM (15 characters at most): the inventory host,
+# which matches global_hosts. The Proxmox VM name (win11_business_template_name) can be longer.
+# Clones get a random name from the sysprep answer file until provisioning sets theirs.
+win11_business_template_autounattend_computer_name: "{{ inventory_hostname }}"
 # Windows time zone ID (for example "Eastern Standard Time"), not an IANA name. Comes from
 # global_windows_timezone (global_timezone mapped through global_windows_timezones);
 # set it directly to use a zone that isn't in the map.

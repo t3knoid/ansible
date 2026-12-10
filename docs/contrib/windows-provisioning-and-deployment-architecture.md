@@ -37,7 +37,7 @@ flowchart LR
 | Time zone | `global_timezone` (IANA, for example `America/New_York`), mapped to a Windows ID by `global_windows_timezones` in [roles/global/vars/main.yml](../../roles/global/vars/main.yml); the result is `global_windows_timezone` | Shared by all Windows roles. `win11_business` stops if the zone isn't in the map |
 | Hostname, IP and network | `global_hosts` in [roles/global/vars/main.yml](../../roles/global/vars/main.yml) | Every host, Windows included, must be listed |
 | Template hardware | `template.win_11_business` in [inventory/template/group_vars/all.yml](../../inventory/template/group_vars/all.yml) | VMID, cores, memory, disk, storage, `virtio_iso` |
-| Template host | `[win11]` group in [inventory/template/inventory.ini](../../inventory/template/inventory.ini) | `win11-business-template` |
+| Template host | `[win11]` group in [inventory/template/inventory.ini](../../inventory/template/inventory.ini) | `w11b-template`, also the template's Windows computer name (15 characters at most). The Proxmox VM name stays `win11-business-template` |
 | VM hardware for a service | `vms_config` and `vms_os` in the service inventory's `group_vars` | For example, [inventory/ad/group_vars/all.yml](../../inventory/ad/group_vars/all.yml) |
 | Windows group | `[windows]` in the service inventory | Must not overlap with `[linux]` |
 | Ansible service account (user and password) | `global_vm_template_user`, `global_vm_template_user_password` in [roles/global/defaults/main/vault.yml](../../roles/global/defaults/main/vault.yml) | Shared with the Ubuntu image |
@@ -135,14 +135,14 @@ For a manual sysprep instead, set `win11_business_template_sysprep: false` and `
 
 ### Commands
 
-The template playbook doesn't exist yet (**Planned**). It will follow [create_ubuntu_24_04_server_template.yml](../../playbooks/template/create_ubuntu_24_04_server_template.yml): target the `win11` group, load the `global` role, and run `win11_business` delegated to `template.win_11_business.proxmox_node`.
+[create_win11_business_template.yml](../../playbooks/template/create_win11_business_template.yml) (**On branch**) follows [create_ubuntu_24_04_server_template.yml](../../playbooks/template/create_ubuntu_24_04_server_template.yml): it targets the `win11` group, loads the `global` role, and runs `win11_business` delegated to `template.win_11_business.proxmox_node` with `become`.
 
 ```shell
 cd ~/ansible
 source /opt/python_3.12/bin/activate
 INV=inventory/template/inventory.ini
 
-# Planned: build the Windows 11 template end to end: install, sysprep, qm template.
+# On branch: build the Windows 11 template end to end: install, sysprep, qm template.
 # The account password comes from the global vault (vault_password_file in ansible.cfg);
 # never pass it on the command line.
 ansible-playbook -i $INV playbooks/template/create_win11_business_template.yml -k
@@ -162,7 +162,7 @@ To convert a stopped VM later, rerun the role with the default `set_template`, o
 
 ```shell
 # Implemented
-ansible-playbook -i $INV playbooks/vms/convert_to_template.yml --limit win11-business-template -k
+ansible-playbook -i $INV playbooks/vms/convert_to_template.yml --limit w11b-template -k
 ```
 
 ## Stage 2: Clone and Provision (Planned)

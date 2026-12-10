@@ -68,6 +68,17 @@
           Set template.win_11_business.virtio_iso (or win11_business_template_virtio_iso_file)
           to the VirtIO driver ISO name. Windows Setup can't see the virtio-scsi disk without it.
 
+    - name: Validate Windows computer name
+      ansible.builtin.assert:
+        that:
+          - win11_business_template_autounattend_computer_name is match('^[A-Za-z0-9-]{1,15}$')
+          - win11_business_template_autounattend_computer_name is not match('^[0-9]+$')
+        fail_msg: >-
+          Windows computer name '{{ win11_business_template_autounattend_computer_name }}' is invalid:
+          use 1 to 15 letters, digits or hyphens, not all digits. Set
+          win11_business_template_autounattend_computer_name or shorten the inventory host name.
+        quiet: true
+
     - name: Validate Windows time zone
       ansible.builtin.assert:
         that:
