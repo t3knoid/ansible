@@ -7,6 +7,7 @@
 - name: Add second disk
   no_log: true
   community.proxmox.proxmox_disk:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_token_id: "{{ global_proxmox_api_token_id }}"

@@ -13,13 +13,18 @@ The linux role contains tasks related to updating Linux updates.
 - Supported on: `Ubuntu` (noble)
 
 ## ⚙️ Defaults
-_No default variables found._
+| Variable | Default Value | Description |
+|----------|---------------|-------------|
+| `linux_updates_textfile_collector_dir` | `"/var/lib/node_exporter/textfile"` |  |
+| `linux_updates_metrics_path` | `"{{ linux_updates_textfile_collector_dir }}/linux_updates.prom"` |  |
+| `linux_updates_last_run_metric_path` | `"{{ linux_updates_textfile_collector_dir }}/linux_updates_last_run.prom"` |  |
+| `linux_updates_reboot_delay_seconds` | `180` | self-targeted Semaphore job) finishes before the host goes down. |
 
 ## 📦 Vars
 _No constant variables found._
 
 ## 📑 Tasks
-- Include specific operating system update task file
+- Run Linux updates through the linux role
 
 ## 🔔 Handlers
 _No handlers defined._

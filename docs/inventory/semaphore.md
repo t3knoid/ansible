@@ -26,6 +26,12 @@ _Inventory for `semaphore` hosts_
 ### `nginx`
 - `semaphore-0`
 
+### `entra_id`
+- `semaphore-0`
+
+### `oauth2_proxy`
+- `rproxy-0`
+
 ### `rproxy_main`
 - `rproxy-0`
 
@@ -47,6 +53,15 @@ _Inventory for `semaphore` hosts_
 ### `python`
 - `semaphore-0`
 
+### `node_exporter`
+- `semaphore-0`
+
+### `prometheus`
+- `prometheus-0`
+
+### `azure_cli`
+- `semaphore-0`
+
 ## ⚙️ Group Variables
 _No group variables defined._
 
@@ -58,5 +73,5 @@ _No group variables defined._
 ## 🧩 Group Children
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`

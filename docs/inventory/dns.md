@@ -11,6 +11,10 @@ _Inventory for `dns` hosts_
 ### `vms`
 - `dns-0`
 
+### `linux`
+- `dns-0`
+- `dns-1`
+
 ### `dns`
 - `dns-0`
 - `dns-1`
@@ -20,10 +24,6 @@ _Inventory for `dns` hosts_
 
 ### `secondary_dns`
 - `dns-0`
-
-### `linux`
-- `dns-0`
-- `dns-1`
 
 ### `python`
 - `dns-0`
@@ -46,6 +46,26 @@ _Inventory for `dns` hosts_
 
 ### `unbound`
 - `dns-0`
+- `dns-1`
+
+### `node_exporter`
+- `dns-0`
+- `dns-1`
+
+### `pihole_exporter`
+- `dns-0`
+- `dns-1`
+
+### `prometheus`
+- `prometheus-0`
+
+### `vpn`
+- `dns-1`
+
+### `docker`
+- `dns-1`
+
+### `omada`
 - `dns-1`
 
 ## ⚙️ Group Variables

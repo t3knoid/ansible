@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  author: Frank Refol
+  role_name: magyartv_setup
+  description: >
+    Installs MagyarTV natively (git checkout, Python virtualenv, ffmpeg and a hardened systemd unit)
+    following https://github.com/t3knoid/MagyarTV/blob/master/docs/deployment.md#native-install-on-ubuntu-no-docker.
+    Requires Python 3.12 or newer on the target.
+  license: MIT
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+    - name: Debian
+      versions:
+        - trixie

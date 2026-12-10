@@ -1,11 +1,12 @@
 ---
-
-# Purpose: Deploy Node Exporter on Prometheus hosts
+# Purpose: Deploy Node Exporter on node_exporter hosts
+# Note: This playbook only installs or updates node_exporter on the selected inventory's node_exporter hosts.
+# It does not update Prometheus scrape targets.
 
 - name: Deploy Node Exporter
-  hosts: prometheus
+  hosts: node_exporter
   become: true
-  gather_facts: false
+  gather_facts: true
   roles:
     - global
     - node_exporter_setup

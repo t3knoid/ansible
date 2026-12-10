@@ -1,5 +1,4 @@
 ---
-
 - name: Update pg_hba.conf to allow password access using host ip address
   community.postgresql.postgresql_pg_hba:
     dest: "/etc/postgresql/{{ postgresql_setup_version }}/main/pg_hba.conf"
@@ -32,13 +31,86 @@
     update_cache: true
   become: true
 
-- name: Download and Extract Grafana
-  ansible.builtin.unarchive:
-    src: "{{ grafana_setup_dl_url }}"
-    dest: "/opt/"
-    remote_src: true
-    creates: "{{ grafana_setup_install_dir }}"
-    mode: "0755"
+- name: Read the running Grafana version
+  ansible.builtin.uri:
+    url: "{{ grafana_setup_health_url }}"
+    status_code: [200, -1, 503]
+  register: grafana_setup_running_health
+  failed_when: false
+  check_mode: false
+
+- name: Back up the Grafana database before changing versions
+  ansible.builtin.include_tasks:
+    file: database_backup.yml
+    apply:
+      delegate_to: "{{ groups['pgdb'][0] }}"
+      become: true
+  when:
+    - grafana_setup_backup_before_upgrade | bool
+    - grafana_setup_running_health.status | default(-1) == 200
+    - (grafana_setup_running_health.json.version | default('') | regex_replace('[-+].*$', '')) != grafana_setup_version
+
+- name: Check whether this Grafana version is already installed
+  ansible.builtin.stat:
+    path: "{{ grafana_setup_install_dir }}"
+  register: grafana_setup_installed
+
+- name: Download and extract Grafana
+  when: not grafana_setup_installed.stat.exists
+  block:
+    - name: Look up the Grafana package for this version
+      ansible.builtin.uri:
+        url: "{{ grafana_setup_api_url }}"
+        return_content: true
+      register: grafana_setup_packages
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      when: grafana_setup_dl_url | length == 0
+
+    - name: Select the Grafana package
+      ansible.builtin.set_fact:
+        grafana_setup_package_url: "{{ grafana_setup_dl_url if grafana_setup_dl_url | length > 0 else (grafana_setup_package.url | default('')) }}"
+        grafana_setup_package_checksum: >-
+          {{ grafana_setup_dl_checksum if grafana_setup_dl_url | length > 0
+             else ('sha256:' ~ grafana_setup_package.sha256 if grafana_setup_package.sha256 | default('') | length > 0 else '') }}
+      vars:
+        grafana_setup_package: >-
+          {{ (grafana_setup_packages.json['items'] | default([])
+              | selectattr('os', 'equalto', 'linux')
+              | selectattr('arch', 'equalto', grafana_setup_arch)
+              | selectattr('url', 'search', '[.]tar[.]gz$')
+              | list + [{}]) | first }}
+
+    - name: Verify a Grafana package was found
+      ansible.builtin.assert:
+        that:
+          - grafana_setup_package_url | length > 0
+        fail_msg: >-
+          No linux/{{ grafana_setup_arch }} tarball of {{ grafana_setup_edition }} {{ grafana_setup_version }}
+          is listed at {{ grafana_setup_api_url }}. Check grafana_setup_version and grafana_setup_edition,
+          or set grafana_setup_dl_url.
+        quiet: true
+
+    - name: Download Grafana
+      ansible.builtin.get_url:
+        url: "{{ grafana_setup_package_url }}"
+        dest: "/tmp/{{ grafana_setup_package_url | basename }}"
+        checksum: "{{ grafana_setup_package_checksum }}"
+        mode: "0644"
+
+    - name: Extract Grafana
+      ansible.builtin.unarchive:
+        src: "/tmp/{{ grafana_setup_package_url | basename }}"
+        dest: "/opt/"
+        remote_src: true
+        creates: "{{ grafana_setup_install_dir }}"
+        mode: "0755"
+
+    - name: Remove the downloaded Grafana archive
+      ansible.builtin.file:
+        path: "/tmp/{{ grafana_setup_package_url | basename }}"
+        state: absent
 
 - name: Create symlink to Grafana installation
   ansible.builtin.file:
@@ -95,6 +167,26 @@
     group: grafana
     mode: "0750"
 
+- name: Create Grafana provisioning/datasources directory
+  ansible.builtin.file:
+    path: "{{ grafana_setup_provisioning_datasources_dir }}"
+    state: directory
+    owner: "{{ grafana_setup_user }}"
+    group: "{{ grafana_setup_group }}"
+    mode: "0750"
+
+- name: Provision Prometheus datasource
+  ansible.builtin.template:
+    src: provisioning-datasources.yml.j2
+    dest: "{{ grafana_setup_provisioning_datasources_dir }}/prometheus.yml"
+    owner: "{{ grafana_setup_user }}"
+    group: "{{ grafana_setup_group }}"
+    mode: "0640"
+  notify: Restart Grafana
+
+- name: Deploy dashboard provisioning and files
+  ansible.builtin.import_tasks: dashboards.yml
+
 - name: Create Grafana configuration directory
   ansible.builtin.file:
     path: "{{ grafana_setup_conf_dir }}"
@@ -103,14 +195,62 @@
     group: grafana
     mode: "0750"
 
+- name: Check for existing Grafana configuration
+  ansible.builtin.stat:
+    path: "{{ grafana_setup_config_file }}"
+  register: grafana_setup_existing_config
+
+- name: Check for a legacy Grafana configuration
+  ansible.builtin.stat:
+    path: "{{ grafana_setup_legacy_config_file }}"
+  register: grafana_setup_legacy_config
+
+- name: Read existing Grafana Azure client secret
+  no_log: true
+  ansible.builtin.slurp:
+    src: "{{ grafana_setup_config_file if grafana_setup_existing_config.stat.exists else grafana_setup_legacy_config_file }}"
+  register: grafana_setup_existing_config_content
+  when:
+    - grafana_setup_existing_config.stat.exists or grafana_setup_legacy_config.stat.exists
+    - grafana_setup_auth_azuread_client_secret | default('') | length == 0
+
+- name: Preserve existing Grafana Azure client secret only if grafana_setup_auth_azuread_client_secret is not set
+  no_log: true
+  ansible.builtin.set_fact:
+    grafana_setup_auth_azuread_effective_client_secret: >-
+      {{
+        grafana_setup_auth_azuread_client_secret
+        if grafana_setup_auth_azuread_client_secret | default('') | length > 0
+        else (
+          grafana_setup_existing_config_content.content | default('')
+          | b64decode
+          | regex_search('(?ms)^\[auth\.azuread\].*?(?=^\[|\Z)')
+          | default('')
+          | regex_findall('(?m)^client_secret\s*=\s*(\S.*)$')
+          | first
+          | default('')
+        )
+      }}
+  when:
+    - grafana_setup_auth_azuread_client_secret | default('') | length == 0
+
 - name: Copy Grafana configuration file
   ansible.builtin.template:
-    src: defaults.ini.j2
+    src: grafana.ini.j2
     dest: "{{ grafana_setup_config_file }}"
     owner: "{{ grafana_setup_user }}"
     group: "{{ grafana_setup_group }}"
     mode: "0640"
     backup: true
+  notify: Restart Grafana
+
+# The legacy file is a full copy of an old defaults.ini (including secrets).
+# It is no longer read by Grafana once CONF_FILE points at grafana.ini.
+- name: Remove the legacy Grafana configuration file
+  ansible.builtin.file:
+    path: "{{ grafana_setup_legacy_config_file }}"
+    state: absent
+  when: grafana_setup_legacy_config_file != grafana_setup_config_file
 
 - name: Copy Grafana LDAP settings file
   ansible.builtin.template:
@@ -155,3 +295,73 @@
     name: grafana-server
     enabled: true
     state: started
+
+# Apply queued restarts now, so the checks below test the new configuration.
+- name: Apply pending Grafana restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana web site to be ready
+  ansible.builtin.uri:
+    url: "{{ grafana_setup_health_url }}"
+    status_code: 200
+  until: grafana_setup_web_result.status == 200
+  register: grafana_setup_web_result
+  retries: 10
+  delay: 6
+
+# Covers hosts left on an older binary by an earlier run that restarted
+# Grafana before systemd reloaded the unit file.
+- name: Restart Grafana when it is running a different version
+  ansible.builtin.systemd:
+    name: grafana-server
+    state: restarted
+    daemon_reload: true
+  when: >-
+    (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', ''))
+    != grafana_setup_version
+
+- name: Wait for Grafana after the version restart
+  ansible.builtin.uri:
+    url: "{{ grafana_setup_health_url }}"
+    status_code: 200
+  until: grafana_setup_web_result.status == 200
+  register: grafana_setup_web_result
+  retries: 10
+  delay: 6
+  when: >-
+    (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', ''))
+    != grafana_setup_version
+
+- name: Verify Grafana is running the configured version
+  ansible.builtin.assert:
+    that:
+      - (grafana_setup_web_result.json.version | default('') | regex_replace('[-+].*$', '')) == grafana_setup_version
+    fail_msg: >-
+      Grafana reports version {{ grafana_setup_web_result.json.version | default('unknown') }}, expected
+      {{ grafana_setup_version }}. Check: systemctl status grafana-server and the log in {{ grafana_setup_logs_dir }}.
+    quiet: true
+
+# 4. Keep only the newest grafana_setup_keep_versions install directories.
+- name: Find Grafana install directories
+  ansible.builtin.find:
+    paths: /opt
+    patterns: "grafana-[0-9]*"
+    file_type: directory
+  register: grafana_setup_install_dirs
+  when: grafana_setup_keep_versions | int > 0
+
+- name: Remove old Grafana install directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{
+      (grafana_setup_install_dirs.files | map(attribute='path')
+       | reject('equalto', grafana_setup_install_dir)
+       | community.general.version_sort | reverse | list)[(grafana_setup_keep_versions | int - 1):]
+    }}
+  when: grafana_setup_keep_versions | int > 0
+
+- name: Configure Grafana update check
+  ansible.builtin.import_tasks: check_update.yml
+  when: grafana_setup_check_update | bool and grafana_setup_web_result.status == 200

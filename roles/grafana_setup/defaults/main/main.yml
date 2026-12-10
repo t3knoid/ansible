@@ -1,12 +1,27 @@
 ---
 grafana_setup_version: "12.2.0"
 grafana_setup_edition: "grafana-enterprise"
-grafana_setup_tgz_file: "{{ grafana_setup_edition }}_{{ grafana_setup_version }}_17949786146_linux_amd64.tar.gz"
-grafana_setup_dl_url: "https://dl.grafana.com/{{ grafana_setup_edition }}/release/{{ grafana_setup_version }}/{{ grafana_setup_tgz_file }}"
+# Release tarballs are named <edition>_<version>_<build id>_linux_<arch>.tar.gz.
+# The build id differs per release and cannot be derived, so the URL and its
+# SHA-256 are looked up from Grafana's download API for this version.
+grafana_setup_api_url: "https://grafana.com/api/downloads/{{ grafana_setup_edition }}/versions/{{ grafana_setup_version }}/packages"
+grafana_setup_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'armv7'}[ansible_facts['architecture'] | default('x86_64')] | default('amd64') }}"
+# Set both to skip the API lookup (for example, to install from a mirror).
+# The checksum is optional: "sha256:<hex>".
+grafana_setup_dl_url: ""
+grafana_setup_dl_checksum: ""
 grafana_setup_install_dir: "/opt/grafana-{{ grafana_setup_version }}"
 grafana_setup_bin_path: "{{ grafana_setup_install_dir }}/bin/grafana server"
 
 grafana_setup_http_port: 3000
+grafana_setup_health_url: "http://127.0.0.1:{{ grafana_setup_http_port }}/api/health"
+grafana_setup_check_update: true
+grafana_setup_update_check_script_path: /usr/local/bin/check_grafana_update.sh
+grafana_setup_update_metrics_path: "{{ node_exporter_setup_textfile_collector_dir | default('/var/lib/node_exporter/textfile') }}/grafana_update.prom"
+grafana_setup_update_check_minute: "*/30"
+grafana_setup_domain: "localhost"
+grafana_setup_protocol: "http"
+grafana_setup_root_url: "{{ grafana_setup_protocol }}://{{ grafana_setup_domain }}/"
 grafana_setup_user: "grafana"
 grafana_setup_group: "users"
 
@@ -17,8 +32,43 @@ grafana_setup_bin_dir: "{{ grafana_setup_home_dir }}/bin/grafana"
 grafana_setup_provisioning_dir: "{{ grafana_setup_home_dir }}/provisioning"
 grafana_setup_conf_dir: "{{ grafana_setup_home_dir }}/conf"
 grafana_setup_pid_dir: "{{ grafana_setup_home_dir }}/run"
+grafana_setup_dashboards_dir: "{{ grafana_setup_home_dir }}/dashboards"
+grafana_setup_provisioning_datasources_dir: "{{ grafana_setup_provisioning_dir }}/datasources"
+grafana_setup_provisioning_dashboards_dir: "{{ grafana_setup_provisioning_dir }}/dashboards"
 
-grafana_setup_config_file: "{{ grafana_setup_conf_dir }}/defaults.ini"
+grafana_setup_prometheus_datasource_name: "Prometheus"
+grafana_setup_prometheus_datasource_uid: "prometheus"
+grafana_setup_prometheus_datasource_url: "http://{{ global_ip_addresses[groups['prometheus'][0]] }}:9090"
+
+grafana_setup_dashboard_provider_name: "default-file-provider"
+grafana_setup_dashboard_folder: "Infrastructure"
+grafana_setup_dashboard_update_interval_seconds: 30
+grafana_setup_dashboard_allow_ui_updates: false
+grafana_setup_default_home_dashboard_path: "{{ grafana_setup_dashboards_dir }}/observability-landing.dashboard.json"
+
+grafana_setup_allow_embedding: false
+grafana_setup_public_dashboards_enabled: true
+
+grafana_setup_auth_anonymous_enabled: false
+grafana_setup_auth_anonymous_org_name: "Main Org."
+grafana_setup_auth_anonymous_org_role: "Viewer"
+grafana_setup_auth_anonymous_hide_version: false
+grafana_setup_auth_anonymous_device_limit: ""
+grafana_setup_auth_disable_login_form: false
+grafana_setup_auth_azuread_enabled: false
+grafana_setup_auth_azuread_allowed_domains: ""
+grafana_setup_auth_azuread_site: "{{ (rproxy_setup_sites | default([]) | first) | default({}) }}"
+grafana_setup_auth_azuread_client_id: "{{ grafana_setup_auth_azuread_site.oauth2_client_id | default('') }}"
+grafana_setup_auth_azuread_client_secret: "{{ grafana_setup_auth_azuread_site.oauth2_client_secret | default('') }}"
+grafana_setup_auth_azuread_auth_url: "https://login.microsoftonline.com/{{ global_azure_tenant }}/oauth2/v2.0/authorize"
+grafana_setup_auth_azuread_token_url: "https://login.microsoftonline.com/{{ global_azure_tenant }}/oauth2/v2.0/token"
+grafana_setup_auth_azuread_signout_redirect_url: ""
+
+# Settings that override the installed version's conf/defaults.ini (passed with --config).
+grafana_setup_config_file: "{{ grafana_setup_conf_dir }}/grafana.ini"
+# Full-copy config written by earlier versions of this role. Read once to carry
+# over the Azure AD client secret, then removed.
+grafana_setup_legacy_config_file: "{{ grafana_setup_conf_dir }}/defaults.ini"
 grafana_setup_service_file: "/usr/lib/systemd/system/grafana-server.service"
 grafana_setup_environment_file: "{{ grafana_setup_home_dir }}/defaults"
 
@@ -34,9 +84,15 @@ grafana_setup_backup_filename: "{{ grafana_setup_backup_prefix }}{{ ansible_date
 grafana_setup_backup_dir: "{{ grafana_setup_mount_point }}/grafana"
 grafana_setup_backup_path: "{{ grafana_setup_backup_dir }}/{{ grafana_setup_backup_filename }}"
 grafana_setup_restore_path: ""
+# Back up the database before starting a different Grafana version. The new
+# version migrates the schema on first start, which the old version cannot use.
+grafana_setup_backup_before_upgrade: true
+# Install directories (/opt/grafana-<version>) to keep, including the current
+# one. The default keeps the previous version for rollback. 0 disables cleanup.
+grafana_setup_keep_versions: 2
 
 # LDAP settings
-grafana_setup_ldap_server: "192.168.2.251"
+grafana_setup_ldap_server: "192.168.20.251"
 grafana_setup_ldap_port: 389
 grafana_setup_ldap_use_tls: false
 grafana_setup_ldap_bind_dn: "CN=LDAP Bind User,OU=Service Accounts,DC=refol,DC=us"

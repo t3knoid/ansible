@@ -4,7 +4,8 @@
   ansible.builtin.git:
     repo: "{{ ansible_setup_git_repository }}"
     dest: "{{ ansible_setup_workdir }}"
-    update: true
+    version: "{{ ansible_setup_git_version | default('main') }}"
+    update: false
   become: false
 
 - name: Set Git remote origin

@@ -1,6 +1,7 @@
 ---
-
 # Purpose: Deploy Prometheus monitoring system
+# Usage: ansible-playbook -i inventory/prometheus/inventory.ini playbooks/prometheus/deploy_prometheus.yml
+# Use playbooks/prometheus/deploy_prometheus_exporters.yml to refresh exporter scrape targets.
 
 - name: Deploys Prometheus and AlertManager
   hosts: prometheus
@@ -10,5 +11,7 @@
     - global
     - users
     - autofs
+    - role: python3
+      when: prometheus_setup_truenas_update_check | default(false) | bool
     - prometheus_setup
     - alertmanager_setup

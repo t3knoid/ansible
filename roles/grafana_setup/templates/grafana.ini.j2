@@ -1,0 +1,65 @@
+# {{ ansible_managed }}
+#
+# Grafana settings managed by the grafana_setup role. Grafana loads
+# <install dir>/conf/defaults.ini from the installed version first, then this
+# file (passed with --config) overrides it. Only add settings here that differ
+# from Grafana's defaults, so each new version's defaults still apply.
+# Reference: https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/
+
+[paths]
+data = {{ grafana_setup_home_dir }}
+logs = {{ grafana_setup_logs_dir }}
+plugins = {{ grafana_setup_plugins_dir }}
+provisioning = {{ grafana_setup_provisioning_dir }}
+
+[server]
+domain = {{ grafana_setup_domain }}
+root_url = {{ grafana_setup_root_url }}
+
+[database]
+type = postgres
+host = {{ grafana_setup_pg_host }}:{{ grafana_setup_pg_port }}
+name = {{ grafana_setup_db_name }}
+user = {{ grafana_setup_db_user }}
+password = {{ grafana_setup_db_password }}
+high_availability = false
+ssl_sni = 0
+
+[security]
+admin_password = {{ grafana_setup_admin_password }}
+secret_key = {{ grafana_setup_secret_key }}
+allow_embedding = {{ 'true' if grafana_setup_allow_embedding | bool else 'false' }}
+
+[dashboards]
+default_home_dashboard_path = {{ grafana_setup_default_home_dashboard_path }}
+
+[auth]
+disable_login_form = {{ 'true' if grafana_setup_auth_disable_login_form else 'false' }}
+
+[auth.anonymous]
+enabled = {{ 'true' if grafana_setup_auth_anonymous_enabled else 'false' }}
+org_name = {{ grafana_setup_auth_anonymous_org_name }}
+org_role = {{ grafana_setup_auth_anonymous_org_role }}
+hide_version = {{ 'true' if grafana_setup_auth_anonymous_hide_version else 'false' }}
+device_limit = {{ grafana_setup_auth_anonymous_device_limit }}
+
+[auth.azuread]
+enabled = {{ 'true' if grafana_setup_auth_azuread_enabled else 'false' }}
+client_id = {{ grafana_setup_auth_azuread_client_id }}
+client_secret = {{ grafana_setup_auth_azuread_effective_client_secret | default(grafana_setup_auth_azuread_client_secret) }}
+auth_url = {{ grafana_setup_auth_azuread_auth_url }}
+token_url = {{ grafana_setup_auth_azuread_token_url }}
+signout_redirect_url = {{ grafana_setup_auth_azuread_signout_redirect_url }}
+allowed_domains = {{ grafana_setup_auth_azuread_allowed_domains }}
+
+[auth.ldap]
+enabled = true
+config_file = {{ grafana_setup_conf_dir }}/ldap.toml
+
+[log]
+mode = {{ grafana_setup_log_mode | default('console file') }}
+level = {{ grafana_setup_log_level | default('info') }}
+filters = {{ grafana_setup_log_filters | default('') }}
+
+[public_dashboards]
+enabled = {{ 'true' if grafana_setup_public_dashboards_enabled | bool else 'false' }}

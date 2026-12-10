@@ -1,7 +1,7 @@
 ---
-# - name: Include nginx variables
-#   ansible.builtin.include_vars:
-#     dir: ../../../roles/nginx_setup/defaults/main
+- name: Include nginx variables
+  ansible.builtin.include_vars:
+    dir: ../../../roles/nginx_setup/defaults/main
 
 - name: Ensure nginx snippets directory exists
   ansible.builtin.file:
@@ -9,7 +9,7 @@
     state: directory
     mode: "0755"
   when:
-    - inventory_hostname in groups['rproxy_main']
+    - rproxy_setup_delegate_host in groups['rproxy_main']
     - rproxy_setup_cloudflare_only
   tags: rproxy_setup_cloudflare
 
@@ -19,7 +19,7 @@
     dest: "{{ nginx_setup_homedir }}/snippets/cloudflare-allow.conf"
     mode: "0644"
   when:
-    - inventory_hostname in groups['rproxy_main']
+    - rproxy_setup_delegate_host in groups['rproxy_main']
     - rproxy_setup_cloudflare_only
   notify: Restart nginx
   tags: rproxy_setup_cloudflare
@@ -30,7 +30,7 @@
     dest: "{{ nginx_setup_homedir }}/snippets/cloudflare-allow-ipv6.conf"
     mode: "0644"
   when:
-    - inventory_hostname in groups['rproxy_main']
+    - rproxy_setup_delegate_host in groups['rproxy_main']
     - rproxy_setup_cloudflare_only
   notify: Restart nginx
   tags: rproxy_setup_cloudflare
@@ -40,7 +40,7 @@
     path: "{{ nginx_setup_homedir }}/snippets/cloudflare-allow.conf"
     state: absent
   when:
-    - inventory_hostname in groups['rproxy_main']
+    - rproxy_setup_delegate_host in groups['rproxy_main']
     - not rproxy_setup_cloudflare_only
   notify: Restart nginx
   tags: rproxy_setup_cloudflare
@@ -50,7 +50,7 @@
     path: "{{ nginx_setup_homedir }}/snippets/cloudflare-allow-ipv6.conf"
     state: absent
   when:
-    - inventory_hostname in groups['rproxy_main']
+    - rproxy_setup_delegate_host in groups['rproxy_main']
     - not rproxy_setup_cloudflare_only
   notify: Restart nginx
   tags: rproxy_setup_cloudflare
@@ -67,6 +67,21 @@
   notify: Restart nginx
   tags: rproxy_setup_sites
 
+- name: Restore OAuth2 authentication after rendering frontend sites
+  ansible.builtin.include_role:
+    name: oauth2_proxy_setup
+    tasks_from: add_oauth2_directives_to_nginx_config.yml
+    apply:
+      tags: rproxy_setup_sites
+  loop: "{{ rproxy_setup_sites }}"
+  loop_control:
+    label: "{{ site.server_name }}"
+    loop_var: site
+  when:
+    - rproxy_setup_delegate_host in groups['rproxy_main']
+    - site.use_oauth2 | default(false) | bool
+  tags: rproxy_setup_sites
+
 - name: Enable Nginx site configuration
   ansible.builtin.file:
     src: "{{ nginx_setup_homedir }}/sites-available/{{ rproxy_setup_site.server_name }}.conf"
@@ -74,7 +89,7 @@
     state: link
     force: true
   loop: "{{ rproxy_setup_sites }}"
-  when: (rproxy_setup_site.enable is defined) and (rproxy_setup_site.enable == true)
+  when: rproxy_setup_site.enable | bool | default(false)
   loop_control:
     label: "{{ rproxy_setup_site.server_name }}"
     loop_var: rproxy_setup_site
@@ -87,7 +102,7 @@
     state: absent
     force: true
   loop: "{{ rproxy_setup_sites }}"
-  when: (rproxy_setup_site.enable is not defined) or (rproxy_setup_site.enable == false)
+  when: not rproxy_setup_site.enable | bool | default(false)
   loop_control:
     label: "{{ rproxy_setup_site.server_name }}"
     loop_var: rproxy_setup_site
@@ -139,3 +154,9 @@
     loop_var: rproxy_setup_cert
   notify: Restart nginx
   tags: rproxy_setup_certs
+
+# Flush here (per loop iteration in config_rproxy.yml) so the handler restarts
+# nginx on rproxy_setup_delegate_host before that var is overwritten by the
+# next proxy host in the outer loop.
+- name: Apply pending nginx changes
+  ansible.builtin.meta: flush_handlers

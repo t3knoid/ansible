@@ -15,7 +15,7 @@ Installs Microsoft Azure CLI
 ## ⚙️ Defaults
 | Variable | Default Value | Description |
 |----------|---------------|-------------|
-| `azure_cli_setup_version` | `2.85.0` |  |
+| `azure_cli_setup_version` | `2.91.0` |  |
 | `azure_cli_setup_repo_url` | `"https://packages.microsoft.com/repos/azure-cli/"` |  |
 | `azure_cli_setup_key_url` | `"https://packages.microsoft.com/keys/microsoft.asc"` |  |
 
@@ -27,7 +27,10 @@ _No constant variables found._
 - Add Microsoft signing key
 - Ensure key file permissions
 - Add Azure CLI repository
+- Gather installed package facts
+- Unhold azure-cli package version
 - Install Azure CLI
+- Hold azure-cli package version
 
 ## 🔔 Handlers
 _No handlers defined._

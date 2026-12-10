@@ -1,0 +1,72 @@
+---
+# Datasets are only ever created/adjusted, never deleted, to avoid data loss.
+- name: Ensure datasets
+  truenas_api:
+    namespace: pool.dataset
+    lookup:
+      id: "{{ item.name }}"
+    config: >-
+      {{ {'type': 'FILESYSTEM'} | combine(item | dict2items
+         | rejectattr('key', 'in', truenas_dataset_ownership_keys) | items2dict) }}
+    create_only_keys: "{{ truenas_dataset_create_only_keys }}"
+  loop: "{{ truenas_datasets }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: "{{ truenas_no_log }}"
+
+# Ownership of a dataset's mountpoint (uid/gid keys). Numeric ids, so a directory
+# service account with the same name as a local one cannot be picked by mistake.
+# filesystem.chown leaves the dataset's ACL alone.
+- name: Read dataset ownership
+  truenas_api:
+    mode: call
+    method: filesystem.stat
+    args: ["/mnt/{{ item.name }}"]
+    read_only: true
+  loop: "{{ truenas_datasets }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.uid is defined or item.gid is defined
+  register: truenas_dataset_stat
+
+- name: Set dataset ownership
+  truenas_api:
+    mode: call
+    method: filesystem.chown
+    job: true
+    args:
+      - "{{ {'path': '/mnt/' ~ item.item.name}
+            | combine({'uid': item.item.uid} if item.item.uid is defined else {})
+            | combine({'gid': item.item.gid} if item.item.gid is defined else {}) }}"
+  loop: "{{ truenas_dataset_stat.results | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: >-
+    (item.item.uid is defined and item.result.uid != item.item.uid | int) or
+    (item.item.gid is defined and item.result.gid != item.item.gid | int)
+  register: truenas_dataset_chown
+
+- name: Re-read changed dataset ownership
+  truenas_api:
+    mode: call
+    method: filesystem.stat
+    args: ["/mnt/{{ item.item.item.name }}"]
+    read_only: true
+  loop: "{{ truenas_dataset_chown.results | selectattr('changed', 'defined') | selectattr('changed') | list }}"
+  loop_control:
+    label: "{{ item.item.item.name }}"
+  register: truenas_dataset_restat
+  when: not ansible_check_mode
+
+- name: Verify dataset ownership
+  ansible.builtin.assert:
+    that:
+      - item.item.item.item.uid is not defined or item.result.uid == item.item.item.item.uid | int
+      - item.item.item.item.gid is not defined or item.result.gid == item.item.item.item.gid | int
+    fail_msg: >-
+      /mnt/{{ item.item.item.item.name }} is owned by {{ item.result.uid }}:{{ item.result.gid }} after
+      filesystem.chown, expected {{ item.item.item.item.uid | default('-') }}:{{ item.item.item.item.gid | default('-') }}.
+    quiet: true
+  loop: "{{ truenas_dataset_restat.results | default([]) | rejectattr('skipped', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.item.item.name }}"

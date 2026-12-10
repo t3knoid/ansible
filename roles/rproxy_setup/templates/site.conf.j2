@@ -1,4 +1,4 @@
-{% set is_main = inventory_hostname in groups['rproxy_main'] %}
+{% set is_main = rproxy_setup_delegate_host in groups['rproxy_main'] %}
 {% set is_default = rproxy_setup_site.server_name == 'default_server' %}
 {% set is_restricted = rproxy_setup_site.restricted | default(false) %}
 
@@ -32,6 +32,12 @@ server {
     {% if is_main %}
         ssl_certificate     {{ nginx_setup_certroot }}/{{ rproxy_setup_site.server_name }}/fullchain.pem;
         ssl_certificate_key {{ nginx_setup_certroot }}/{{ rproxy_setup_site.server_name }}/privkey.pem;
+
+        # Allow LAN IPv4
+        allow 10.0.0.0/24;
+        allow 192.168.2.0/24;
+        allow 192.168.10.0/24;
+        allow 192.168.20.0/24;
 
         {% if rproxy_setup_cloudflare_only | default(false) %}
         include {{ nginx_setup_homedir }}/snippets/cloudflare-allow.conf;

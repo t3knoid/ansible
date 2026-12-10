@@ -1,0 +1,13 @@
+---
+
+# Purpose: Deploys MagyarTV natively (virtualenv + systemd) with its NFS recordings mount.
+
+- name: Deploy MagyarTV
+  hosts: magyartv
+  become: true
+  gather_facts: true
+  roles:
+    - global
+    - users
+    - fstab
+    - magyartv_setup

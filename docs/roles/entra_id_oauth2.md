@@ -16,26 +16,27 @@ Configures entra_id settings for oAuth2-enabled sites.
 | Variable | Default Value | Description |
 |----------|---------------|-------------|
 | `entra_id_oauth2_secret_expiry_offset_days` | `90` | Number of days to add to current date for secret expiry |
+| `entra_id_oauth2_force_secret_rotation` | `false` | Delete all existing app credentials and generate a replacement when enabled. |
+| `entra_id_oauth2_sp_secret_warn_days` | `30` | expires within this many days. 0 disables the check. |
 
 ## 📦 Vars
 _No constant variables found._
 
 ## 📑 Tasks
-- Ensure azure.azcollection required Python modules are installed
-- Ensure azure-cli Python module installed
 - Calculate secret expiry offset from today
 - Login with service principal
+- Report service principal login failure
+- Read the Ansible management app's credential metadata
+- Warn when the Ansible management app's secret expires soon
 - Register Entra ID application for each site
 - Build updated list with secrets
 - Append each site with injected secret
-- Update rproxy_setup_sites with injected client IDs and secrets
 
 ## 🔔 Handlers
 _No handlers defined._
 
 ## 🔗 Dependencies
 - `global`
-- `azure_cli_setup`
 
 ## 🚀 Example Usage
 ```yaml

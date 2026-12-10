@@ -38,6 +38,17 @@ _Inventory for `rproxy` hosts_
 ### `cname`
 - `rproxy-0`
 
+### `node_exporter`
+- `rproxy-0`
+- `rproxy-1`
+- `rproxy-2`
+
+### `prometheus`
+- `prometheus-0`
+
+### `redis`
+- `rproxy-0`
+
 ## ⚙️ Group Variables
 _No group variables defined._
 
@@ -58,5 +69,13 @@ _No group variables defined._
 
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
+
+### `nginx_exporter`
+- `rproxy_main`
+- `rproxy_secondary`
+- `rproxy_primary`
+
+### `nginxlog_exporter`
+- `rproxy_main`

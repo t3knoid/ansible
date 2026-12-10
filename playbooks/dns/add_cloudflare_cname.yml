@@ -1,0 +1,14 @@
+---
+
+# Purpose: Add public Cloudflare CNAME records for the selected hosts' rproxy_setup_sites
+
+- name: Add Cloudflare CNAME records
+  hosts: vms, baremetal
+  gather_facts: false
+  roles:
+    - global
+  tasks:
+    - name: Import cloudflare_dns role
+      ansible.builtin.import_role:
+        name: cloudflare_dns
+        tasks_from: add.yml

@@ -1,0 +1,16 @@
+---
+- name: Validate Cloudflare DNS settings
+  ansible.builtin.assert:
+    that:
+      - cloudflare_dns_api_token | length > 0
+      - cloudflare_dns_outside_zone | length == 0
+    fail_msg: >-
+      {% if cloudflare_dns_api_token | length == 0 %}global_cloudflare_api_token is not set; add it with
+      ansible-vault edit roles/global/defaults/main/vault.yml.{% endif %}
+      {% if cloudflare_dns_outside_zone | length > 0 %}These sites are not subdomains of
+      {{ cloudflare_dns_zone }}: {{ cloudflare_dns_outside_zone | join(', ') }}. Fix server_name or set
+      "cloudflare: false" on the site.{% endif %}
+    quiet: true
+  vars:
+    cloudflare_dns_outside_zone: >-
+      {{ cloudflare_dns_names | reject('search', '^[a-z0-9-]+(\.[a-z0-9-]+)*\.' ~ (cloudflare_dns_zone | lower | regex_escape) ~ '$') | list }}

@@ -29,6 +29,7 @@ Creating a virtual machine in Proxmox is straightforward by using the [community
 ```yaml
 - name: Create new ubuntu virtual machine
   community.proxmox.proxmox_kvm:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"
@@ -105,6 +106,7 @@ The first task is to add a CD/DVD drive to the base virtual machine image. The t
 ```yaml
 - name: Add second cd-rom drive for cloud-init.iso 
   community.proxmox.proxmox_disk:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_token_id: "{{ global_proxmox_api_token_id }}"

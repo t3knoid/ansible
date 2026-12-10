@@ -17,21 +17,50 @@ Installs Prometheus Node Exporter
 |----------|---------------|-------------|
 | `node_exporter_setup_version` | `1.9.1` |  |
 | `node_exporter_setup_home` | `"/opt/node_exporter"` |  |
-| `node_exporter_setup_mode` | `'0755'` |  |
+| `node_exporter_setup_mode` | `"0755"` |  |
 | `node_exporter_setup_user` | `"prometheus"` |  |
 | `node_exporter_setup_group` | `"prometheus"` |  |
+| `node_exporter_port` | `9100` |  |
+| `node_exporter_setup_listen_address` | `"0.0.0.0:{{ node_exporter_port }}"` |  |
+| `node_exporter_setup_textfile_collector_dir` | `"/var/lib/node_exporter/textfile"` |  |
+| `node_exporter_setup_linux_updates_script_path` | `"/usr/local/bin/check_updates.sh"` |  |
+| `node_exporter_setup_linux_updates_metrics_path` | `"{{ node_exporter_setup_textfile_collector_dir }}/linux_updates.prom"` |  |
+| `node_exporter_setup_linux_updates_cron_minute` | `"*/30"` |  |
+| `node_exporter_setup_pve_updates_script_path` | `"/usr/local/bin/check_pve_updates.sh"` |  |
+| `node_exporter_setup_pve_updates_metrics_path` | `"{{ node_exporter_setup_textfile_collector_dir }}/pve_updates.prom"` |  |
+| `node_exporter_setup_pve_updates_cron_minute` | `"*/30"` |  |
+| `node_exporter_setup_failed_services_script_path` | `"/usr/local/bin/check_failed_services.sh"` |  |
+| `node_exporter_setup_failed_services_metrics_path` | `"{{ node_exporter_setup_textfile_collector_dir }}/failed_services.prom"` |  |
+| `node_exporter_setup_failed_services_cron_minute` | `"*/2"` |  |
 
 ## 📦 Vars
 _No constant variables found._
 
 ## 📑 Tasks
-- Download and Extract Node xporter
+- Ensure cron is installed
+- Create Node Exporter system group
+- Create Node Exporter system user
+- Download and Extract Node Exporter
 - Create symlink for Node Exporter
 - Set ownership for Node Exporter directory
 - Copy Node Exporter binary to /usr/local/bin
+- Create Node Exporter textfile collector directory
+- Install Linux updates metrics script for apt-based hosts
+- Seed Linux updates metrics file for apt-based hosts
+- Schedule Linux updates metrics cron job for apt-based hosts
+- Check for Proxmox VE installation
+- Install Proxmox VE updates metrics script
+- Seed Proxmox VE updates metrics file
+- Schedule Proxmox VE updates metrics cron job
+- Install failed services metrics script for systemd hosts
+- Seed failed services metrics file for systemd hosts
+- Schedule failed services metrics cron job for systemd hosts
+- Create Node Exporter systemd service
+- Enable Node Exporter service
+- Start Node Exporter service
 
 ## 🔔 Handlers
-_No handlers defined._
+- reload systemd and restart node_exporter
 
 ## 🔗 Dependencies
 - `global`

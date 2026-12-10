@@ -1,0 +1,492 @@
+---
+rproxy_setup_sites:
+  - server_name: truenas.refol.us
+    port: 80
+    proxy_pass: "http://{{ global_ip_addresses['truenas-01'] }}"
+    allow_list:
+      - 192.168.0.0/24
+      - 192.168.2.0/24
+      - 24.105.250.200
+      - 70.107.117.124
+    restricted: false
+
+truenas_update_enabled: false
+truenas_update_reboot: false
+
+truenas_groups:
+  - { name: abc, gid: 2000 }
+  - { name: backup_user, gid: 3000 }
+  - { name: incoming, gid: 3001 }
+  - { name: proxmox, gid: 3002 }
+  - { name: magyartv, gid: 3003 }
+
+truenas_admin:
+  username: admin
+  uid: 950
+  password: "{{ vault_truenas_admin_password }}"
+  full_name: Administrator
+  ssh_password_enabled: true
+  sudo_commands_nopasswd: [ALL]
+
+truenas_users:
+  - username: frank
+    uid: 900
+    full_name: Frank Refol
+    password: "{{ vault_frank_password }}"
+    smb: true
+    group_create: false
+    group: ansible
+    groups: [ansible]
+    shell: /usr/bin/zsh
+    ssh_password_enabled: true
+    home: /mnt/Data/users/frank
+  - username: abc
+    uid: 2000
+    full_name: abc
+    password: "{{ vault_abc_password }}"
+    password_disabled: false
+    ssh_password_enabled: false
+    smb: true
+    group_create: false
+    group: abc
+    groups: [abc]
+    shell: /usr/sbin/nologin
+    home: /var/empty
+  - username: ansible
+    uid: 1000
+    full_name: Ansible
+    password: "{{ vault_ansible_password }}"
+    smb: false
+    group_create: false
+    group: ansible
+    groups: [ansible]
+    shell: /usr/bin/zsh
+    ssh_password_enabled: true
+    home_create: true
+    home: /mnt/Data/users/ansible
+  - username: backup_user
+    uid: 3000
+    full_name: Backup User
+    password: "{{ vault_backupuser_password }}"
+    password_disabled: false
+    smb: true
+    group_create: false
+    group: backup_user
+    groups: [backup_user]
+    shell: /usr/sbin/nologin
+    ssh_password_enabled: false
+    home: /var/empty
+  - username: incoming
+    uid: 3001
+    full_name: Incoming User
+    password: "{{ vault_incoming_password }}"
+    password_disabled: false
+    smb: true
+    group_create: false
+    group: incoming
+    groups: [incoming]
+    shell: /usr/sbin/nologin
+    ssh_password_enabled: false
+    home: /var/empty
+  - username: proxmox
+    uid: 3002
+    full_name: Proxmox User
+    random_password: true
+    password_disabled: false
+    smb: false
+    group_create: false
+    group: proxmox
+    groups: [proxmox]
+    shell: /usr/sbin/nologin
+    ssh_password_enabled: false
+    home: /var/empty
+  # Matches the magyartv service account (users_list in inventory/magyartv) so the
+  # NFS recordings share is writable from magyartv-0.
+  - username: magyartv
+    uid: 3003
+    full_name: MagyarTV Service
+    random_password: true
+    password_disabled: false
+    smb: false
+    group_create: false
+    group: magyartv
+    groups: [magyartv]
+    shell: /usr/sbin/nologin
+    ssh_password_enabled: false
+    home: /var/empty
+
+# Order: physical NICs, then VLANs, then the bridges that use them.
+truenas_interfaces:
+  - name: enp7s0
+    no_create: true
+    config:
+      ipv4_dhcp: true
+      ipv6_auto: false
+      aliases: []
+      mtu: 1500
+  - name: enp8s0
+    no_create: true
+    config:
+      ipv4_dhcp: false
+      ipv6_auto: false
+      aliases: []
+      mtu: 1500
+  - name: vlan20
+    config:
+      type: VLAN
+      description: Infrastructure
+      vlan_parent_interface: enp8s0
+      vlan_tag: 20
+      vlan_pcp: 7
+      ipv4_dhcp: false
+      ipv6_auto: false
+      aliases: []
+      mtu: 1500
+  - name: br20
+    config:
+      type: BRIDGE
+      description: Bridge to vlan20
+      bridge_members: [vlan20]
+      ipv4_dhcp: false
+      ipv6_auto: false
+      aliases: []
+      mtu: 1500
+  - name: br0
+    config:
+      type: BRIDGE
+      description: Management Interface
+      bridge_members: [enp8s0]
+      ipv4_dhcp: false
+      ipv6_auto: false
+      aliases:
+        - {type: INET, address: 192.168.2.251, netmask: 24}
+      mtu: 1500
+
+truenas_network_configuration:
+  nameserver1: 192.168.20.253
+  nameserver2: 192.168.20.251
+  domain: refol.us
+
+truenas_ad:
+  domain: REFOL.US
+  hostname: truenas-01
+  username: "{{ vault_ad_join_username }}"
+  password: "{{ vault_ad_join_password }}"
+  enable: true
+  enable_account_cache: true
+  enable_dns_updates: true
+  timeout: 10
+  kerberos_realm: REFOL.US
+  idmap: {}
+
+truenas_datasets:
+  - { name: Data/backups_ex, share_type: NFS, compression: LZ4 }
+  - { name: Data/books, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/configs, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/calibre, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/calibreweb, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/lazylibrarian, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/lidarr, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/nginx, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/ombi, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/radarr, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/readarr, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/sabnzbd, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/sabnzbd2, share_type: NFS, compression: LZ4 }
+  - { name: Data/configs/sonarr, share_type: NFS, compression: LZ4 }
+  - { name: Data/downloads, share_type: NFS, compression: LZ4 }
+  - { name: Data/downloads/complete, share_type: NFS, compression: LZ4 }
+  - { name: Data/ecube, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ecube/demo-case-004, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ecube/project1, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ecube/project2, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ecube/project3, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ecube/project4, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/ftp, share_type: NFS, compression: LZ4 }
+  - { name: Data/movies, share_type: NFS, compression: LZ4 }
+  - { name: Data/music, share_type: NFS, compression: LZ4 }
+  - { name: Data/onedrive, compression: LZ4 }
+  - { name: Data/photos, share_type: NFS, compression: LZ4 }
+  - { name: Data/public, compression: LZ4 }
+  - { name: Data/public/incoming, share_type: SMB, compression: LZ4 }
+  - { name: Data/tvshows, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/isos, share_type: MULTIPROTOCOL, compression: LZ4 }
+  - { name: Data/vms, share_type: MULTIPROTOCOL, compression: LZ4 }
+  # uid/gid 3003 = local magyartv account; MagyarTV writes recordings over NFS.
+  - { name: Data/recordings, share_type: MULTIPROTOCOL, compression: LZ4, uid: 3003, gid: 3003 }
+
+truenas_smb_shares:
+  - name: books
+    path: /mnt/Data/books
+    purpose: MULTIPROTOCOL_SHARE
+    comment: eBooks library
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: demo-case-001
+    path: /mnt/Data/ecube/demo-case-001
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Demo data for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: demo-case-002
+    path: /mnt/Data/ecube/demo-case-002
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Demo data for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: demo-case-003
+    path: /mnt/Data/ecube/demo-case-003
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Demo data for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: demo-case-004
+    path: /mnt/Data/ecube/demo-case-004
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Demo data for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: downloads
+    path: /mnt/Data/downloads/complete
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Downloads directory for completed files
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: incoming
+    path: /mnt/Data/public/incoming
+    purpose: DEFAULT_SHARE
+    comment: Incoming directory for public files
+    options:
+      purpose: DEFAULT_SHARE
+  - name: movies
+    path: /mnt/Data/movies
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Movies directory for media files
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: music
+    path: /mnt/Data/music
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Music directory for media files
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: photos
+    path: /mnt/Data/photos
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Photos directory for media files
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: project1
+    path: /mnt/Data/ecube/project1
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Project 1 directory for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: project2
+    path: /mnt/Data/ecube/project2
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Project 2 directory for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: project3
+    path: /mnt/Data/ecube/project3
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Project 3 directory for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: project4
+    path: /mnt/Data/ecube/project4
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Project 4 directory for eCube application
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: tvshows
+    path: /mnt/Data/tvshows
+    purpose: MULTIPROTOCOL_SHARE
+    comment: TV Shows directory for media files
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+  - name: recordings
+    path: /mnt/Data/recordings
+    purpose: MULTIPROTOCOL_SHARE
+    comment: Use for recording live TV
+    options:
+      purpose: MULTIPROTOCOL_SHARE
+
+truenas_nfs_shares:
+  - path: /mnt/Data/backups_ex
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/books
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/configs
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/downloads/complete
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/downloads/incomplete
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/demo-case-001
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/demo-case-002
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/demo-case-003
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/demo-case-004
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/project1
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/project2
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/project3
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ecube/project4
+    networks: []
+    maproot_user: root
+  - path: /mnt/Data/ftp
+    maproot_user: root
+    networks: []
+  - path: /mnt/Data/movies
+    maproot_user: root
+    networks: []
+  - path: /mnt/Data/music
+    maproot_user: root
+    networks: []
+  - path: /mnt/Data/photos
+    maproot_user: root
+    networks: []
+  - path: /mnt/Data/tvshows
+    maproot_user: root
+    networks: []
+  # Root squash: no maproot user/group, so root on NFS clients is mapped to nobody
+  # and cannot change ownership of the dataset (MagyarTV writes as uid 3003).
+  - path: /mnt/Data/recordings
+    maproot_user: null
+    maproot_group: null
+    networks: []
+
+truenas_services:
+  - { name: cifs, enable: true, state: started }
+  - { name: nfs, enable: true, state: started }
+  - { name: ssh, enable: true, state: started }
+  - { name: ups, enable: true, state: started }
+
+# truenas_apps_mode: apply
+
+truenas_apps:
+  - name: postgres
+    source: catalog
+    state: present
+    runtime: running
+    catalog:
+      app: postgres
+      train: community
+      version: "1.5.46"
+    values:
+      postgres:
+        image_selector: v18_image
+        user: postgres
+        password: "{{ vault_truenas_postgres_password }}"
+        database: postgres
+        shm_size_mb: 512
+      resources:
+        limits:
+          cpus: 2
+          memory: 4096
+      network:
+        host_network: false
+        tcp_port:
+          bind_mode: published
+          port_number: 5432
+          host_ips:
+            - "0.0.0.0"
+      storage:
+        data:
+          type: ix_volume
+          ix_volume_config:
+            acl_enable: false
+            dataset_name: data
+
+  - name: nexdeck
+    source: catalog
+    state: present
+    runtime: running
+    catalog:
+      app: nexdeck
+      train: community
+      version: "1.0.42"
+    values:
+      TZ: America/New_York
+      nexdeck:
+        secret_key: "{{ vault_truenas_nexdeck_secret_key }}"
+        public_url: https://home.refol.us
+        docker_socket: false
+      run_as:
+        user: 568
+        group: 568
+      network:
+        host_network: false
+        web_port:
+          bind_mode: published
+          port_number: 30495
+          host_ips:
+            - "0.0.0.0"
+      storage:
+        data:
+          type: ix_volume
+          ix_volume_config:
+            acl_enable: false
+            dataset_name: config
+      resources:
+        limits:
+          cpus: 2
+          memory: 2048
+
+truenas_vms:
+  - name: ansible
+    description: Ansible controller
+    runtime: running              # running | stopped
+    cpu:
+      vcpus: 2
+      cores: 1
+      threads: 2
+      mode: HOST-PASSTHROUGH
+    memory_mib: 4096
+    bootloader: UEFI              # UEFI | UEFI_CSM
+    time: LOCAL
+    enable_secure_boot: false
+    shutdown_timeout: 90
+    autostart: true
+    disks:
+      - zvol: Data/vms/ansible-naa1gkr
+        size_gib: 40
+        type: AHCI
+        order: 1001
+    nics:
+      - attach: br20
+        type: E1000
+        trust_guest_rx_filters: false
+        order: 1003
+    display:
+      bind: 0.0.0.0
+      type: VNC
+      password: "{{ vault_truenas_vms_display_password }}"
+      port: 5900
+      resolution: 1920x1080
+      web_port: 5902
+      wait: false
+      web: false
+      order: 1002
+    allow_restart: false           # permit stop/start for CPU or memory changes
+    allow_delete: false           # required for state: absent
+    allow_disk_delete: false      # required to destroy zvols on delete

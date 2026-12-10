@@ -2,3 +2,17 @@
 # defaults file for ad
 
 ad_additional_packages: []
+
+# Settings written to the [domain/<global_domain_name>] section of
+# /etc/sssd/sssd.conf after the join.
+ad_sssd_domain_options:
+  # Log in as "frank" instead of "frank@refol.us"
+  - option: use_fully_qualified_names
+    value: "False"
+  # Home directories are /home/<user>, not /home/<user>@<domain>
+  - option: fallback_homedir
+    value: /home/%u
+  # Sudo rules come from /etc/sudoers, not AD. Without this SSSD searches the
+  # whole directory for sudoRole objects (the ldap_sudo_search_base warning).
+  - option: sudo_provider
+    value: none

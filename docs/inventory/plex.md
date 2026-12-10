@@ -11,6 +11,12 @@ _Inventory for `plex` hosts_
 ### `plex`
 - `plex-0`
 
+### `docker`
+- `plex-0`
+
+### `plex_exporter`
+- `plex-0`
+
 ### `pxe_client`
 - `plex-0`
 
@@ -47,6 +53,12 @@ _Inventory for `plex` hosts_
 ### `cname`
 - `plex-0`
 
+### `node_exporter`
+- `plex-0`
+
+### `prometheus`
+- `prometheus-0`
+
 ## ⚙️ Group Variables
 _No group variables defined._
 
@@ -57,5 +69,5 @@ _No group variables defined._
 ## 🧩 Group Children
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`

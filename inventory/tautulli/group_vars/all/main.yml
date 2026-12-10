@@ -19,6 +19,11 @@ vms_config:
     backup: true
     size: 10
     storage: local
+  network:
+    nic0:
+      model: virtio
+      bridge: vmbr0
+      tag: 20
 
 postgresql_setup_version: 17
 
@@ -27,6 +32,8 @@ vms_autoinstall: true
 vms_enable_serial_terminal: false
 vms_additional_packages: []
 python3_version: 3.12
+python3_venv_folder: "/opt/python_{{ python3_version }}"
+ansible_python_interpreter: "{{ python3_venv_folder }}/bin/python3"
 disks_disk_mounts:
   - { mountpoint: "/config", mountpoint_owner: "{{ users_list[0].username }}", mountpoint_group: "{{ users_list[0].username }}" }
 
@@ -36,11 +43,16 @@ rproxy_setup_sites:
   - server_name: tautulli.refol.us
     port: 8181
     proxy_pass: "http://{{ global_ip_addresses['tautulli-0'] }}"
+    use_oauth2: false
+    use_entra_id_oidc: false
     allow_list:
       - 192.168.0.0/24
       - 192.168.2.0/24
       - 24.105.250.200
       - 70.107.117.124
     restricted: false
+    enable: true
 
-tautulli_setup_version: 2.17.1
+tautulli_setup_version: 2.18.2
+
+node_exporter_port: 9200

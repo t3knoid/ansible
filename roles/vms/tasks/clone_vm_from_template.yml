@@ -26,6 +26,7 @@
 
     - name: Clone VM from a template
       community.proxmox.proxmox_kvm:
+        validate_certs: false
         api_host: "{{ global_proxmox_api_host }}"
         api_user: "{{ global_proxmox_api_user }}"
         api_password: "{{ global_proxmox_api_password }}"

@@ -72,19 +72,29 @@ _Inventory for `services` hosts_
 ### `oauth2_proxy`
 - `rproxy-0`
 
+### `entra_id`
+- `books-0`
+- `lidarr-0`
+- `radarr-0`
+- `sabnzbd-0`
+- `sonarr-0`
+
 ### `python`
 - `rproxy-0`
+
+### `prometheus`
+- `prometheus-0`
 
 ## ⚙️ Group Variables
 _No group variables defined._
 
 ## 🖥 Host Variables
 ### `sonarr-0`
-- `vms_proxmox_node`: `pve-0`
+- `vms_proxmox_node`: `pve-1`
 - `pihole_cname_entries`: `[{"domain": "sonarr.refol.us", "target": "rproxy-0.refol.us"}]`
 
 ### `lidarr-0`
-- `vms_proxmox_node`: `pve-0`
+- `vms_proxmox_node`: `pve-1`
 - `pihole_cname_entries`: `[{"domain": "lidarr.refol.us", "target": "rproxy-0.refol.us"}]`
 
 ### `radarr-0`
@@ -101,35 +111,44 @@ _No group variables defined._
 
 ## 🧩 Group Children
 ### `multimedia`
-- `radarr`
-- `lidarr`
 - `sabnzbd`
+- `radarr`
 - `sonarr`
+- `lidarr`
 
 ### `books`
-- `lazylibrarian`
 - `calibreweb`
 - `calibre`
+- `lazylibrarian`
 
 ### `docker`
+- `calibre`
+- `; lidarr, radarr, sonarr use postgresql for their backend database`
+- `radarr`
 - `lazylibrarian`
 - `sonarr`
-- `radarr`
-- `; lidarr, radarr, sonarr use postgresql for their backend database`
 - `calibreweb`
-- `calibre`
 - `sabnzbd`
 
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
 
 ### `python`
+- `calibre`
+- `radarr`
 - `lidarr`
 - `lazylibrarian`
 - `sonarr`
-- `radarr`
 - `calibreweb`
+- `sabnzbd`
+
+### `node_exporter`
 - `calibre`
+- `radarr`
+- `lidarr`
+- `lazylibrarian`
+- `sonarr`
+- `calibreweb`
 - `sabnzbd`

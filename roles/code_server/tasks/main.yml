@@ -1,35 +1,62 @@
 ---
-
 # see https://coder.com/docs/code-server/install#debian-ubuntu
-
 
 - name: Gather service facts
   ansible.builtin.service_facts:
 
+- name: Check installed code-server version
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - --show
+      - "--showformat=${Version}"
+      - code-server
+  register: code_server_installed_version_output
+  changed_when: false
+  failed_when: false
+
+- name: Check whether code-server requires a downgrade
+  ansible.builtin.command:
+    argv:
+      - dpkg
+      - --compare-versions
+      - "{{ code_server_installed_version_output.stdout | trim }}"
+      - gt
+      - "{{ code_server_version | string }}"
+  register: code_server_downgrade_check
+  changed_when: false
+  failed_when: code_server_downgrade_check.rc not in [0, 1]
+  when:
+    - code_server_installed_version_output.rc == 0
+    - code_server_installed_version_output.stdout | trim | length > 0
+
 - name: Stop the code-server package
   ansible.builtin.systemd:
-    name: "code-server@{{ code_server_user }}"
+    name: "{{ code_server_service_name }}"
     state: stopped
-  when: "'code-server@code_server_user' in services and services['code-server@code_server_user']['status'] != 'not-found'"
+  when: ("code-server@" ~ code_server_user ~ ".service") in services
 
 # Removing current installed version allows for downgrade
 - name: Remove current version of code-server
   ansible.builtin.apt:
     name: code-server
     state: absent
+  when:
+    - not (code_server_downgrade_check.skipped | default(false))
+    - code_server_downgrade_check.rc == 0
 
 - name: Download code-server package
   ansible.builtin.get_url:
-    url: "https://github.com/coder/code-server/releases/download/v{{ code_server_version }}/code-server_{{ code_server_version }}_amd64.deb"
-    dest: "/tmp/code-server_{{ code_server_version }}_amd64.deb"
+    url: "{{ code_server_download_url }}"
+    dest: "/tmp/{{ code_server_download_file }}"
     mode: "0644"
-  register: code_server_get_url_retval
-  changed_when: code_server_get_url_retval.state is defined
 
 - name: Install code-server package
   ansible.builtin.apt:
-    deb: "/tmp/code-server_{{ code_server_version }}_amd64.deb"
+    deb: "/tmp/{{ code_server_download_file }}"
     state: present
+  notify:
+    - Restart code server
 
 - name: Create code-server config folder
   ansible.builtin.file:
@@ -42,16 +69,18 @@
   ansible.builtin.template:
     src: config.yaml.j2
     dest: "/home/{{ code_server_user }}/.config/code-server/config.yaml"
-    mode: "0644"
-  notify: Restart code server
+    mode: "0600"
+    owner: "{{ code_server_user }}"
+  notify:
+    - Restart code server
 
-- name: Disable code-server service
+- name: Enable code-server service
   ansible.builtin.include_tasks:
-    file: disable.yml
+    file: enable.yml
 
 - name: Cleanup downloaded file
   ansible.builtin.file:
-    path: "/tmp/code-server_{{ code_server_version }}_amd64.deb"
+    path: "/tmp/{{ code_server_download_file }}"
     state: absent
 
 - name: Create or update Nginx site configuration
@@ -68,3 +97,7 @@
     state: link
     force: true
   notify: Restart nginx
+
+- name: Configure code-server update check
+  ansible.builtin.import_tasks: check_update.yml
+  when: code_server_check_update | bool

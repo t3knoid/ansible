@@ -1,5 +1,8 @@
 ---
-
-plex_setup_version: "1.43.2.10687-563d026ea"
+plex_setup_version: "1.43.6.11212-fa660d0cd"
 # Use nfs share for backups
 plex_setup_backup_dir: /nfs/backups/plex
+
+plex_exporter_setup_server_url: "http://{{ global_ip_addresses['plex-0'] }}:32400"
+plex_exporter_setup_port: 9000
+plex_exporter_setup_token: "{{ vault_plex_exporter_token | default('') }}"

@@ -32,8 +32,10 @@
 | [`certs/generate_certs.yml`](./generate_certs.md) | Generate Let’s Encrypt certbot certificates on the cert staging host |
 | [`certs/stage_all_certs.yml`](./stage_all_certs.md) | Stage all certificates on the cert staging host in preparation for use by reverse proxy and other services |
 | [`certs/stage_certs.yml`](./stage_certs.md) | Stage certificates on the cert staging host in preparation for use by reverse proxy and other services |
+| [`dns/add_cloudflare_cname.yml`](./add_cloudflare_cname.md) | Add public Cloudflare CNAME records for the selected hosts' rproxy_setup_sites |
 | [`dns/add_cname_entry.yml`](./add_cname_entry.md) | Add CNAME entries to Pi-hole DNS server |
 | [`dns/add_dns_entry.yml`](./add_dns_entry.md) | Update local DNS entries in Pi-hole for VMs, Synology, and Proxmox nodes |
+| [`dns/delete_cloudflare_cname.yml`](./delete_cloudflare_cname.md) | Delete public Cloudflare CNAME records for the selected hosts' rproxy_setup_sites |
 | [`dns/delete_cname_entry.yml`](./delete_cname_entry.md) | Delete CNAME entries from Pi-hole DNS server |
 | [`dns/delete_dns_entry.yml`](./delete_dns_entry.md) | Delete local DNS entries in Pi-hole for VMs, Synology, and Proxmox nodes |
 | [`dns/deploy_nebulasync.yml`](./deploy_nebulasync.md) | Deploy nebula-sync on the primary DNS server |
@@ -48,11 +50,15 @@
 | [`ecube/backup_db.yml`](./backup_db.md) | Backup ECUBE database to NFS share |
 | [`ecube/create_db.yml`](./create_db.md) | Create PostgreSQL database for ECUBE on the database server |
 | [`ecube/deploy_ecube.yml`](./deploy_ecube.md) | Deploy ECUBE on ecube hosts. |
+| [`fproxy/configure_fproxy_client.yml`](./configure_fproxy_client.md) | Configure Linux client hosts to use the forward proxy for shell and APT traffic. Targets should be members of both the tinyproxy_client and linux inventory groups. Use configure_fproxy_windows_client.yml for Windows hosts. Override tinyproxy_client_proxy_host when the first host in the fproxy group is not the correct reachable address for clients. |
+| [`fproxy/configure_fproxy_windows_client.yml`](./configure_fproxy_windows_client.md) | Configure Windows client hosts to use the forward proxy for machine environment variables plus WinINet and WinHTTP proxy settings. Targets should be members of the tinyproxy_client group and should not also be members of the linux group. Override tinyproxy_client_proxy_host when the first host in the fproxy group is not the correct reachable address for clients. |
+| [`fproxy/deploy_fproxy.yml`](./deploy_fproxy.md) | Deploy the forward proxy stack on target hosts Runtime assumptions: - Inventory or environment must provide the OpenVPN manual-setup username, password, CA certificate, and remote server when `openvpn_enabled` is true. - The VPN endpoint IP is resolved at deploy time; rerun the playbook if the provider changes that endpoint address. |
 | [`geyser/deploy_geyser.yml`](./deploy_geyser.md) | Deploy Geyser Minecraft server proxy |
 | [`gh_cli/deploy_gh_cli.yml`](./deploy_gh_cli.md) | Install GitHub CLI on target hosts |
 | [`grafana/backup_db.yml`](./backup_db.md) | Backup Grafana database to NFS share |
 | [`grafana/create_db.yml`](./create_db.md) | Create PostgreSQL database for Grafana on the database server |
 | [`grafana/deploy_grafana.yml`](./deploy_grafana.md) | Deploy Grafana monitoring tool on Grafana hosts |
+| [`grafana/deploy_grafana_dashboards.yml`](./deploy_grafana_dashboards.md) | Update provisioned dashboards on an existing Grafana installation without Azure or Entra setup. Usage: ansible-playbook -i inventory/grafana/inventory.ini playbooks/grafana/deploy_grafana_dashboards.yml |
 | [`grafana/restore_db.yml`](./restore_db.md) | Restore Grafana PostgreSQL database from backup. |
 | [`graphite/deploy_graphite.yml`](./deploy_graphite.md) | Install and configure Graphite monitoring tool on all hosts |
 | [`graphite/restart_carbon_cache.yml`](./restart_carbon_cache.md) | Restart the carbon-cache service on Graphite hosts |
@@ -74,7 +80,10 @@
 | [`linux/deploy_autofs.yml`](./deploy_autofs.md) | Deploys and configures autofs on designated servers. |
 | [`linux/deploy_fstab.yml`](./deploy_fstab.md) | Manages fstab on designated servers. |
 | [`linux/deploy_updates.yml`](./deploy_updates.md) | Deploy updates on Linux hosts |
+| [`linux/release_upgrade_ubuntu.yml`](./release_upgrade_ubuntu.md) | Upgrades one Ubuntu 24.04 host to Ubuntu 26.04 LTS. |
 | [`linux/remove_autofs.yml`](./remove_autofs.md) | Removes autofs from designated servers. |
+| [`loki/deploy_loki.yml`](./deploy_loki.md) | Deploy Grafana Loki on loki hosts Usage: ansible-playbook -i inventory/<inventory>/inventory.ini playbooks/loki/deploy_loki.yml |
+| [`magyartv/deploy_magyartv.yml`](./deploy_magyartv.md) | Deploys MagyarTV natively (virtualenv + systemd) with its NFS recordings mount. |
 | [`minecraft/check_bedrock_version.yml`](./check_bedrock_version.md) | Check latest Bedrock version on Bedrock hosts |
 | [`minecraft/check_minecraft_version.yml`](./check_minecraft_version.md) | Check latest Minecraft Java Edition version on Minecraft hosts |
 | [`minecraft/deploy_bedrock.yml`](./deploy_bedrock.md) | Deploy Minecraft Bedrock server |
@@ -88,13 +97,25 @@
 | [`ombi/restore_db.yml`](./restore_db.md) | Restore Ombi PostgreSQL database from backup. |
 | [`plex/backup_plex.yml`](./backup_plex.md) | Backup Plex Media Server configuration on plex hosts |
 | [`plex/deploy_plex.yml`](./deploy_plex.md) | Install and configure Plex Media Server on plex hosts |
+| [`plex/deploy_plex_exporter.yml`](./deploy_plex_exporter.md) | Deploy Prometheus Plex Exporter on plex-0. |
 | [`plex/restore_plex.yml`](./restore_plex.md) | Restore Plex Media Server configuration from backup archive. |
 | [`postgresql/deploy_postgresql.yml`](./deploy_postgresql.md) | Install and configure PostgreSQL on pgdb hosts |
+| [`postgresql/migrate_postgresql_14_to_18.yml`](./migrate_postgresql_14_to_18.md) | Migrate one Debian/Ubuntu PostgreSQL cluster while retaining version 14 |
+| [`postgresql/migrate_postgresql_17_to_18.yml`](./migrate_postgresql_17_to_18.md) | Migrate one Debian/Ubuntu PostgreSQL cluster while retaining version 17 |
 | [`prometheus/backup_db.yml`](./backup_db.md) | Create a point-in-time copy of all current data stored in Prometheus. |
-| [`prometheus/deploy_node_exporter.yml`](./deploy_node_exporter.md) | Deploy Node Exporter on Prometheus hosts |
-| [`prometheus/deploy_prometheus.yml`](./deploy_prometheus.md) | Deploy Prometheus monitoring system |
+| [`prometheus/deploy_blackbox_exporter.yml`](./deploy_blackbox_exporter.md) | Deploy Prometheus Blackbox Exporter on a selected host group for remote service probing |
+| [`prometheus/deploy_nginx_prometheus_exporter.yml`](./deploy_nginx_prometheus_exporter.md) | Deploy nginx-prometheus-exporter on nginx exporter hosts Usage: ansible-playbook -i inventory/rproxy/inventory.ini playbooks/prometheus/deploy_nginx_prometheus_exporter.yml |
+| [`prometheus/deploy_nginxlog_exporter.yml`](./deploy_nginxlog_exporter.md) | Collect per-domain HTTP traffic on the main reverse proxy. |
+| [`prometheus/deploy_node_exporter.yml`](./deploy_node_exporter.md) | Deploy Node Exporter on node_exporter hosts Note: This playbook only installs or updates node_exporter on the selected inventory's node_exporter hosts. It does not update Prometheus scrape targets. |
+| [`prometheus/deploy_pihole_exporter.yml`](./deploy_pihole_exporter.md) | Deploy the Pi-hole exporter on Pi-hole DNS hosts for Prometheus monitoring Usage: ansible-playbook -i inventory/dns/inventory.ini playbooks/prometheus/deploy_pihole_exporter.yml Then refresh Prometheus targets: ansible-playbook playbooks/prometheus/deploy_prometheus_exporters.yml |
+| [`prometheus/deploy_postgres_exporter.yml`](./deploy_postgres_exporter.md) | Deploy postgres_exporter on a selected host group for PostgreSQL monitoring |
+| [`prometheus/deploy_prometheus.yml`](./deploy_prometheus.md) | Deploy Prometheus monitoring system Usage: ansible-playbook -i inventory/prometheus/inventory.ini playbooks/prometheus/deploy_prometheus.yml Use playbooks/prometheus/deploy_prometheus_exporters.yml to refresh exporter scrape targets. |
+| [`prometheus/deploy_prometheus_exporters.yml`](./deploy_prometheus_exporters.md) | Refresh Prometheus exporter scrape targets Usage: ansible-playbook playbooks/prometheus/deploy_prometheus_exporters.yml Note: This refreshes exporter targets from the current inventory into the Prometheus config. Requires the full combined inventory (ansible.cfg's default inventory=inventory/) so every service's exporter group (node_exporter, postgres_exporter, pve_exporter, etc.) is visible. Do not scope this run with -i to a single inventory subfolder. |
+| [`prometheus/deploy_pve_exporter.yml`](./deploy_pve_exporter.md) | Deploy Node Exporter and the Proxmox VE Exporter on Proxmox hosts for monitoring Usage: ansible-playbook -i inventory/pve/inventory.ini playbooks/prometheus/deploy_pve_exporter.yml |
+| [`prometheus/remove_prometheus_targets.yml`](./remove_prometheus_targets.md) | Remove explicitly selected Prometheus static targets with validation and backup. Usage: ansible-playbook playbooks/prometheus/remove_prometheus_targets.yml -e '{"prometheus_setup_remove_instances":["retired-0"]}' |
 | [`proxmox/deploy_ceph.yml`](./deploy_ceph.md) | Install Ceph storage cluster on Proxmox nodes |
 | [`proxmox/deploy_pbs.yml`](./deploy_pbs.md) | Install Proxmox Backup Server on pbs hosts |
+| [`proxmox/deploy_pve_monitoring.yml`](./deploy_pve_monitoring.md) | Deploy Node Exporter and the Proxmox VE Exporter on Proxmox hosts for monitoring Usage: ansible-playbook -i inventory/pve/inventory.ini playbooks/proxmox/deploy_pve_monitoring.yml |
 | [`pxe/configure_pxe.yml`](./configure_pxe.md) | Configure PXE on pxe_client hosts |
 | [`pxe/deploy_pxe.yml`](./deploy_pxe.md) | Deploy PXE server on pxe hosts |
 | [`python/bootstrap_python3.yml`](./bootstrap_python3.md) | Installs Python3 on hosts that do not yet have Python. This is typically used when provisioning new hosts that lack Python3, which is required for Ansible to function. This playbook also sets up a Python virtual environment |
@@ -107,13 +128,14 @@
 | [`redmine/deploy_redmine.yml`](./deploy_redmine.md) | Deploy Redmine application on redmine hosts. |
 | [`redmine/mirror_wiki.yml`](./mirror_wiki.md) | Mirror Redmine wiki to GitHub |
 | [`redmine/restore_db.yml`](./restore_db.md) | Restore Redmine PostgreSQL database from backup. |
+| [`rosie/deploy_rosie.yml`](./deploy_rosie.md) | Installs ROSIE application. |
 | [`rproxy/config_rproxy.yml`](./config_rproxy.md) | Configures Reverse Proxy for specified sites. rproxy_setup_sites variable should be defined in the inventory or host_vars. |
 | [`rproxy/deploy_rproxy.yml`](./deploy_rproxy.md) | Sets up Reverse Proxy on rproxy hosts. |
 | [`ruby/deploy_ruby.yml`](./deploy_ruby.md) | Installs Ruby on ruby hosts. |
 | [`semaphoreui/backup_db.yml`](./backup_db.md) | Backup Semaphore UI database to NFS share. |
 | [`semaphoreui/check_semaphore_version.yml`](./check_semaphore_version.md) | Check the latest version of SemaphoreUI available. |
 | [`semaphoreui/create_db.yml`](./create_db.md) | Create PostgreSQL database for Semaphore UI application. |
-| [`semaphoreui/deploy_semaphoreui.yml`](./deploy_semaphoreui.md) | Installs Semaphore UI application on semaphore hosts. |
+| [`semaphoreui/deploy_semaphoreui.yml`](./deploy_semaphoreui.md) | Installs Semaphore UI application on semaphore hosts. - name: Deploy postgresql ansible.builtin.import_playbook: ../postgresql/deploy_postgresql.yml - name: Create the SemaphoreUI database ansible.builtin.import_playbook: create_db.yml - name: Install Ansible ansible.builtin.import_playbook: ../ansible/deploy_ansible.yml |
 | [`semaphoreui/restore_db.yml`](./restore_db.md) | Restore Semaphoreui PostgreSQL database from backup. |
 | [`semaphoreui/setup_semaphoreui.yml`](./setup_semaphoreui.md) | Sets up Semaphore UI application on semaphore hosts. It configures the Semaphore using the values in the semaphoreui_setup_projects variable. This playbook assumes that Semaphore UI has been installed. |
 | [`services/backup_lidarr_db.yml`](./backup_lidarr_db.md) | Backup Lidarr database to NFS share. |
@@ -150,6 +172,7 @@
 | [`template/create_ubuntu_24_04_server_template.yml`](./create_ubuntu_24_04_server_template.md) | Creates an Ubuntu 24.04 Server VM template using cloud-init on the specified Proxmox node. |
 | [`terraform/deploy_terraform.yml`](./deploy_terraform.md) | Installs Terraform |
 | [`tplink/deploy_omada_controller.yml`](./deploy_omada_controller.md) | Installs and configures Tp-Link Omada Controller |
+| [`truenas/deploy_truenas_apps.yml`](./deploy_truenas_apps.md) | Plan or deploy generic catalog and custom TrueNAS applications through middleware. Usage: ansible-playbook -i inventory/truenas/inventory.ini playbooks/truenas/deploy_truenas_apps.yml --limit truenas-01 |
 | [`ubuntu/check_ubuntu_install.yml`](./check_ubuntu_install.md) | Checks if Ubuntu is installed on the target machine |
 | [`vault/config.yml`](./config.md) | Configures HashiCorp Vault on designated vault servers. |
 | [`vault/create_ca.yml`](./create_ca.md) | Creates a Certificate Authority and Vault server certificate for HashiCorp Vault. |
@@ -164,6 +187,7 @@
 | [`vms/create_cloud_init_iso.yml`](./create_cloud_init_iso.md) | Creates a cloud-init ISO for virtual machines to enable autoinstallation. |
 | [`vms/create_vm.yml`](./create_vm.md) | Creates virtual machines and manages their DNS entries. |
 | [`vms/create_vm_snapshot.yml`](./create_vm_snapshot.md) | Creates snapshots of virtual machines. |
+| [`vms/decommission_vm.yml`](./decommission_vm.md) | Preview VM decommissioning; destructive stages are not implemented. Usage: ansible-playbook playbooks/vms/decommission_vm.yml -e '{"decommission_hosts":["retired-0"]}' |
 | [`vms/deploy_sshpass.yml`](./deploy_sshpass.md) | Deploys sshpass utility on virtual machines. |
 | [`vms/force_reboot_vm.yml`](./force_reboot_vm.md) | Forces a reboot of virtual machines by stopping and starting them. |
 | [`vms/install_vm_packages.yml`](./install_vm_packages.md) | Installs required packages on virtual machines. |
@@ -174,7 +198,7 @@
 | [`vms/reboot_vm.yml`](./reboot_vm.md) | Reboots virtual machines gracefully. |
 | [`vms/remove_vm.yml`](./remove_vm.md) | Removes virtual machines using either Terraform or Ansible, with confirmation and DNS cleanup. |
 | [`vms/remove_vm_snapshot.yml`](./remove_vm_snapshot.md) | Removes snapshots from virtual machines. |
-| [`vms/revert_vm_snapshot.yml`](./revert_vm_snapshot.md) | Reverts virtual machines to a specified snapshot and starts them. |
+| [`vms/revert_vm_snapshot.yml`](./revert_vm_snapshot.md) | Reverts virtual machines to a specified snapshot and starts them. Usage: ansible-playbook -k -i inventory/<name>/inventory.ini playbooks/vms/revert_vm_snapshot.yml -k (SSH password) is required because the reverted guest may not accept the controller's SSH key. |
 | [`vms/set_dns_servers.yml`](./set_dns_servers.md) | Sets DNS servers on virtual machines and bare metal servers. |
 | [`vms/show_vm_id.yml`](./show_vm_id.md) | Displays the VMID of virtual machines. |
 | [`vms/show_vm_node.yml`](./show_vm_node.md) | Displays the Proxmox node hosting the specified virtual machines. |
@@ -182,5 +206,5 @@
 | [`vms/start_vm.yml`](./start_vm.md) | Starts a virtual machine. |
 | [`vms/stop_vm.yml`](./stop_vm.md) | Stops a virtual machine. |
 | [`vms/update_known_hosts.yml`](./update_known_hosts.md) | Updates the known_hosts file with the SSH fingerprints of all virtual machines. |
-| [`vms/upgrade_vm_os.yml`](./upgrade_vm_os.md) | Upgrades the operating system of virtual machines. |
+| [`vpn/deploy_vpn.yml`](./deploy_vpn.md) | Deploy the IPsec VPN Docker service on VPN hosts. |
 | [`wikipedia/deploy_wikipedia.yml`](./deploy_wikipedia.md) | Deploys a Wikipedia instance using various setup roles. |

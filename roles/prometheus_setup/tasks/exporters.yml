@@ -1,0 +1,295 @@
+---
+- name: Check for existing Prometheus configuration file
+  ansible.builtin.stat:
+    path: "{{ prometheus_setup_config_file }}"
+  register: prometheus_setup_config_stat
+
+- name: Read existing Prometheus configuration file
+  ansible.builtin.slurp:
+    src: "{{ prometheus_setup_config_file }}"
+  register: prometheus_setup_existing_config
+  when: prometheus_setup_config_stat.stat.exists
+
+- name: Load existing Prometheus scrape configs
+  ansible.builtin.set_fact:
+    prometheus_setup_existing_scrape_configs: "{{ ((prometheus_setup_existing_config.content | b64decode | from_yaml).scrape_configs | default([])) if prometheus_setup_config_stat.stat.exists else [] }}"
+
+- name: Load existing node exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_node_static_configs: "{{ prometheus_setup_existing_scrape_configs | selectattr('job_name', 'equalto', 'node') | map(attribute='static_configs') | first | default([]) }}"
+
+- name: Load existing nginx exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_nginx_exporter_static_configs: "{{ prometheus_setup_existing_scrape_configs | selectattr('job_name', 'equalto', 'nginx_exporter') | map(attribute='static_configs') | first | default([]) }}"
+
+- name: Load existing postgres exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_postgres_exporter_static_configs: "{{ prometheus_setup_existing_scrape_configs | selectattr('job_name', 'equalto', prometheus_setup_postgres_exporter_job_name) | map(attribute='static_configs') | first | default([]) }}"
+
+- name: Load existing nginxlog exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_nginxlog_exporter_static_configs: >-
+      {{ prometheus_setup_existing_scrape_configs
+      | selectattr('job_name', 'equalto', 'nginxlog_exporter')
+      | map(attribute='static_configs') | first | default([]) }}
+
+- name: Load existing blackbox exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_blackbox_static_configs: >-
+      {{ prometheus_setup_existing_scrape_configs
+      | selectattr('job_name', 'equalto', prometheus_setup_blackbox_job_name)
+      | map(attribute='static_configs') | first | default([]) }}
+
+- name: Initialize node exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_node_static_config_map: {}
+
+- name: Seed node exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_node_static_config_map: "{{ prometheus_setup_node_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_node_static_configs }}"
+
+- name: Merge current inventory node exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_node_static_config_map: >-
+      {{ prometheus_setup_node_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].node_exporter_port | default(
+            prometheus_setup_node_exporter_pve_port
+            if item in groups.get('pvenodes', [])
+            else prometheus_setup_node_exporter_port
+          ) | string)],
+        'labels': {
+          'instance': item,
+          'group': item | regex_replace('-[0-9]+$', '')
+        }
+      }}) }}
+  loop: "{{ groups['node_exporter'] | default([]) }}"
+
+- name: Build merged node exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_node_static_configs: "{{ prometheus_setup_node_static_config_map.values() | list }}"
+
+- name: Initialize nginx exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_nginx_exporter_static_config_map: {}
+
+- name: Seed nginx exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_nginx_exporter_static_config_map: "{{ prometheus_setup_nginx_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_nginx_exporter_static_configs }}"
+
+- name: Merge current inventory nginx exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_nginx_exporter_static_config_map: >-
+      {{ prometheus_setup_nginx_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].nginx_prometheus_exporter_port | default(prometheus_setup_nginx_exporter_port) | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['nginx_exporter'] | default([]) }}"
+
+- name: Build merged nginx exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_nginx_exporter_static_configs: "{{ prometheus_setup_nginx_exporter_static_config_map.values() | list }}"
+
+- name: Initialize nginxlog exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_nginxlog_exporter_static_config_map: {}
+
+- name: Seed nginxlog exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_nginxlog_exporter_static_config_map: "{{ prometheus_setup_nginxlog_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_nginxlog_exporter_static_configs }}"
+
+- name: Merge current inventory nginxlog exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_nginxlog_exporter_static_config_map: >-
+      {{ prometheus_setup_nginxlog_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].nginxlog_exporter_setup_port | default(4040) | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['nginxlog_exporter'] | default([]) }}"
+
+- name: Build merged nginxlog exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_nginxlog_exporter_static_configs: "{{ prometheus_setup_nginxlog_exporter_static_config_map.values() | list }}"
+
+- name: Initialize postgres exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_postgres_exporter_static_config_map: {}
+
+- name: Seed postgres exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_postgres_exporter_static_config_map: "{{ prometheus_setup_postgres_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_postgres_exporter_static_configs }}"
+
+- name: Merge current inventory postgres exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_postgres_exporter_static_config_map: >-
+      {{ prometheus_setup_postgres_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].postgres_exporter_port | default(prometheus_setup_postgres_exporter_port) | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['postgres_exporter'] | default([]) }}"
+
+- name: Build merged postgres exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_postgres_exporter_static_configs: "{{ prometheus_setup_postgres_exporter_static_config_map.values() | list }}"
+
+- name: Load existing pve exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_pve_exporter_static_configs: "{{ prometheus_setup_existing_scrape_configs | selectattr('job_name', 'equalto', prometheus_setup_pve_exporter_job_name) | map(attribute='static_configs') | first | default([]) }}"
+
+- name: Initialize pve exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_pve_exporter_static_config_map: {}
+
+- name: Seed pve exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_pve_exporter_static_config_map: "{{ prometheus_setup_pve_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_pve_exporter_static_configs }}"
+
+- name: Merge current inventory pve exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_pve_exporter_static_config_map: >-
+      {{ prometheus_setup_pve_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].pve_exporter_setup_port | default(prometheus_setup_pve_exporter_port) | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['pve_exporter'] | default([]) }}"
+
+- name: Build merged pve exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_pve_exporter_static_configs: "{{ prometheus_setup_pve_exporter_static_config_map.values() | list }}"
+
+- name: Load existing ceph scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_ceph_static_configs: "{{ prometheus_setup_existing_scrape_configs | selectattr('job_name', 'equalto', prometheus_setup_ceph_job_name) | map(attribute='static_configs') | first | default([]) }}"
+
+- name: Initialize ceph target map
+  ansible.builtin.set_fact:
+    prometheus_setup_ceph_static_config_map: {}
+
+- name: Seed ceph target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_ceph_static_config_map: "{{ prometheus_setup_ceph_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_ceph_static_configs }}"
+
+- name: Merge current inventory ceph targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_ceph_static_config_map: >-
+      {{ prometheus_setup_ceph_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~ (prometheus_setup_ceph_port | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['ceph_nodes'] | default([]) }}"
+
+- name: Build merged ceph scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_ceph_static_configs: "{{ prometheus_setup_ceph_static_config_map.values() | list }}"
+
+- name: Load existing pihole exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_pihole_exporter_static_configs: >-
+      {{ prometheus_setup_existing_scrape_configs
+         | selectattr('job_name', 'equalto', prometheus_setup_pihole_exporter_job_name)
+         | map(attribute='static_configs') | first | default([]) }}
+
+- name: Initialize pihole exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_pihole_exporter_static_config_map: {}
+
+- name: Seed pihole exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_pihole_exporter_static_config_map: "{{ prometheus_setup_pihole_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_pihole_exporter_static_configs }}"
+
+- name: Merge current inventory pihole exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_pihole_exporter_static_config_map: >-
+      {{ prometheus_setup_pihole_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].pihole_exporter_setup_port | default(prometheus_setup_pihole_exporter_port) | string)],
+        'labels': {'instance': item, 'group': item | regex_replace('-[0-9]+$', '')}
+      }}) }}
+  loop: "{{ groups['pihole_exporter'] | default([]) }}"
+
+- name: Build merged pihole exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_pihole_exporter_static_configs: "{{ prometheus_setup_pihole_exporter_static_config_map.values() | list }}"
+
+- name: Load existing plex exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_plex_exporter_static_configs: >-
+      {{ prometheus_setup_existing_scrape_configs
+         | selectattr('job_name', 'equalto', 'plex_exporter')
+         | map(attribute='static_configs') | first | default([]) }}
+
+- name: Initialize plex exporter target map
+  ansible.builtin.set_fact:
+    prometheus_setup_plex_exporter_static_config_map: {}
+
+- name: Seed plex exporter target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_plex_exporter_static_config_map: "{{ prometheus_setup_plex_exporter_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_plex_exporter_static_configs }}"
+
+- name: Merge current inventory plex exporter targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_plex_exporter_static_config_map: >-
+      {{ prometheus_setup_plex_exporter_static_config_map | combine({item: {
+        'targets': [global_ip_addresses[item] ~ ':' ~
+          (hostvars[item].plex_exporter_setup_port | default(9000) | string)],
+        'labels': {'instance': item, 'group': 'plex'}
+      }}) }}
+  loop: "{{ groups['plex_exporter'] | default([]) }}"
+
+- name: Build merged plex exporter scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_plex_exporter_static_configs: "{{ prometheus_setup_plex_exporter_static_config_map.values() | list }}"
+
+- name: Initialize blackbox target map
+  ansible.builtin.set_fact:
+    prometheus_setup_blackbox_static_config_map: {}
+
+- name: Seed blackbox target map from existing Prometheus config
+  ansible.builtin.set_fact:
+    prometheus_setup_blackbox_static_config_map: "{{ prometheus_setup_blackbox_static_config_map | combine({item.labels.instance: item}) }}"
+  loop: "{{ prometheus_setup_blackbox_static_configs }}"
+
+- name: Merge current inventory blackbox targets into target map
+  ansible.builtin.set_fact:
+    prometheus_setup_blackbox_static_config_map: >-
+      {{ prometheus_setup_blackbox_static_config_map | combine({
+        item.instance | default(item.target): {
+          'targets': [item.target],
+          'labels': {
+            'instance': item.instance | default(item.target),
+            'group': item.group | default(prometheus_setup_blackbox_group_label)
+          }
+        }
+      }) }}
+  loop: "{{ prometheus_setup_blackbox_targets | default([]) }}"
+
+- name: Build merged blackbox scrape targets
+  ansible.builtin.set_fact:
+    prometheus_setup_blackbox_static_configs: "{{ prometheus_setup_blackbox_static_config_map.values() | list }}"
+
+- name: Resolve service path probe inputs
+  ansible.builtin.import_tasks: service_path.yml
+  when: prometheus_setup_service_path_services | length > 0
+
+- name: Copy Prometheus configuration file
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ prometheus_setup_config_file }}"
+    owner: root
+    group: root
+    mode: "{{ prometheus_setup_config_mode }}"
+    backup: true
+  notify:
+    - Reload Prometheus configuration

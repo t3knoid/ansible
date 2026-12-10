@@ -12,6 +12,7 @@
 
 - name: Check if VM exists
   community.proxmox.proxmox_vm_info:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_token_id: "{{ global_proxmox_api_token_id | default(omit) }}"
@@ -41,6 +42,7 @@
 
 - name: Create empty VM shell if missing
   community.proxmox.proxmox_kvm:
+    validate_certs: false
     agent: "{{ vms_config.agent | default('1') }}"
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
@@ -94,6 +96,7 @@
 
 - name: Start the Home Assistant VM
   community.proxmox.proxmox_kvm:
+    validate_certs: false
     api_host: "{{ global_proxmox_api_host }}"
     api_user: "{{ global_proxmox_api_user }}"
     api_password: "{{ global_proxmox_api_password }}"

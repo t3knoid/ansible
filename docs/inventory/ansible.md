@@ -9,20 +9,16 @@ _Inventory for `ansible` hosts_
 - `ansible-0`
 - `ansible-1`
 
-### `wsl`
-- `dev-0`
-
-### `pgclient`
-- `ansible-1`
+### `baremetal`
+- `ansible-2`
 
 ### `code_server`
-- `ansible-0`
+- `ansible-1`
 
 ### `vscode`
-- `ansible-0`
+- `ansible-1`
 
 ### `nginx`
-- `ansible-0`
 - `ansible-1`
 
 ### `rproxy_main`
@@ -39,53 +35,66 @@ _Inventory for `ansible` hosts_
 
 ### `azure_cli`
 - `ansible-0`
+- `ansible-1`
 
 ### `oauth2_proxy`
 - `rproxy-0`
+
+### `entra_id`
+- `ansible-1`
 
 ### `redis`
 - `rproxy-0`
 
 ### `ruby`
 - `ansible-0`
+- `ansible-1`
 
 ### `docker`
 - `ansible-0`
+- `ansible-1`
 
 ### `gh_cli`
 - `ansible-0`
+- `ansible-1`
+
+### `node_exporter`
+- `ansible-0`
+- `ansible-1`
+
+### `prometheus`
+- `prometheus-0`
 
 ## ⚙️ Group Variables
 _No group variables defined._
 
 ## 🖥 Host Variables
 ### `ansible-0`
+- `ansible_connection`: `local`
 - `vms_proxmox_node`: `pve-0`
-- `pihole_cname_entries`: `[{"domain": "code.refol.us", "target": "rproxy-0.refol.us"}]`
 
 ### `ansible-1`
-- `vms_proxmox_node`: `pve-1`
+- `pihole_cname_entries`: `[{"domain": "code.refol.us", "target": "rproxy-0.refol.us"}]`
 
 ## 🧩 Group Children
 ### `linux`
+- `baremetal`
 - `vms`
-- `wsl`
 
 ### `terraform`
 - `ansible`
 
 ### `ansible`
+- `baremetal`
 - `vms`
-- `wsl`
 
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
 
 ### `cname`
 - `code_server`
 
 ### `python`
-- `wsl`
 - `ansible`

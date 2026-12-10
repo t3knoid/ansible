@@ -9,8 +9,8 @@ Provides tasks to manage system users in Ubuntu and Debian.
 
 ## 📋 Requirements
 - Minimum Ansible version: `2.9`
-- Supported on: `Ubuntu` (22.04, 24.04)
-- Supported on: `Debian` (11, 12)
+- Supported on: `Ubuntu` (all)
+- Supported on: `Debian` (all)
 
 ## ⚙️ Defaults
 _No default variables found._
@@ -19,10 +19,10 @@ _No default variables found._
 _No constant variables found._
 
 ## 📑 Tasks
+- Create user primary groups
 - Add a new user
 - Join groups
 - Set a user-defined home folder
-- Set a user-defined user GID
 - Add user to sudoers
 
 ## 🔔 Handlers

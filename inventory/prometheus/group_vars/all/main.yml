@@ -1,5 +1,4 @@
 ---
-
 vms_config:
   agent: "1"
   cores: "2"
@@ -19,15 +18,26 @@ vms_config:
     backup: true
     size: 30
     storage: local
+  network:
+    nic0:
+      model: virtio
+      bridge: vmbr0
+      tag: 20
 
 vms_os: ubuntu_24_server
 vms_autoinstall: true
 vms_enable_serial_terminal: false
 vms_additional_packages: []
 python3_version: 3.12
+python3_venv_folder: "/opt/python_{{ python3_version }}"
+ansible_python_interpreter: "{{ python3_venv_folder }}/bin/python3"
 
 disks_disk_mounts:
-  - { mountpoint: "/data", mountpoint_owner: "{{ users_list[0].username }}", mountpoint_group: "{{ users_list[0].username }}" }
+  - {
+    mountpoint: "/data",
+    mountpoint_owner: "{{ users_list[0].username }}",
+    mountpoint_group: "{{ users_list[0].username }}",
+    }
 
 autofs_nfs_mounts:
   - mount_name: backups
@@ -46,6 +56,177 @@ rproxy_setup_sites:
       - 24.105.250.200
       - 70.107.117.124
     restricted: false
+    use_oauth2: true
+    oauth2_provider: "entra-id"
+    oauth2_scope: "openid profile email"
+    oauth2_cookie_secret: "yMlMp4n5heE8r2tAqUsmqX8SOtiUntCSIH7oi0qApnQ="
+    oauth2_client_id: ""
+    oauth2_callback_url: "https://prometheus.refol.us/oauth2/callback"
+    oauth2_client_secret: ""
+    oauth2_email_domains: "*"
+    oauth2_proxy_port: 4187
+    oauth2_proxy_metrics_port: 9107
+    enable: true
 
-prometheus_setup_version: 3.6.0
+prometheus_setup_version: 3.16.0
 alertmanager_setup_version: 0.30.1
+
+# Inventory-driven Blackbox Exporter probe targets for web services.
+# Example:
+# prometheus_setup_blackbox_targets:
+#   - target: "https://grafana.refol.us"
+#     instance: "grafana.refol.us"
+#     group: "web"
+prometheus_setup_blackbox_targets:
+  - target: "http://192.168.20.155:3579"
+    instance: "ombi.refol.us"
+    group: "web"
+  - target: "http://192.168.20.160:8083"
+    instance: "books.refol.us"
+    group: "web"
+  - target: "http://192.168.20.186:80"
+    instance: "lab.refol.us"
+    group: "web"
+  - target: "http://192.168.20.151:8686"
+    instance: "lidarr.refol.us"
+    group: "web"
+  - target: "http://192.168.20.152:7878"
+    instance: "radarr.refol.us"
+    group: "web"
+  - target: "http://192.168.20.150:8989"
+    instance: "sonarr.refol.us"
+    group: "web"
+  - target: "http://192.168.20.153:8080"
+    instance: "sabnzbd.refol.us"
+    group: "web"
+  - target: "http://192.168.20.110:3000"
+    instance: "semaphore.refol.us"
+    group: "web"
+  - target: "http://192.168.90.197:80"
+    instance: "demo.ecube.one"
+    group: "web"
+  - target: "http://192.168.20.160:5299"
+    instance: "lazy.refol.us"
+    group: "web"
+  - target: "http://192.168.20.157:8181"
+    instance: "tautulli.refol.us"
+    group: "web"
+  - target: "http://192.168.20.102:8000"  # ansible-1 (code-server), per rproxy_setup_sites
+    instance: "code.refol.us"
+    group: "web"
+  - target: "http://192.168.20.160:8081"  # books-0 catalog port, per rproxy_setup_sites
+    instance: "catalog.refol.us"
+    group: "web"
+
+node_exporter_port: 9200
+postgres_exporter_port: 9187
+blackbox_exporter_port: 9115
+
+prometheus_setup_truenas_update_check: true
+
+# Service request-path monitoring (Service Path dashboard).
+# Each entry generates independent Blackbox probes for every hop of the request path:
+#   public DNS -> Cloudflare edge -> rproxy-0 -> rproxy-1 / rproxy-2 -> backend host -> application
+#   internal DNS -> rproxy-0
+# Shared by the blackbox_exporter_setup role (per-service DNS modules) and the
+# prometheus_setup role (scrape targets + health recording rules).
+#   service:        value of the `service` label and the dashboard's $service variable
+#   fqdn:           public/internal virtual host name (used for DNS queries, Host header and TLS SNI)
+#   backend_host:   inventory hostname of the application VM (IP taken from global_ip_addresses)
+#   backend_port:   application port on backend_host
+#   health_path:    unauthenticated application health endpoint (also requested through rproxy-1/2)
+#   frontdoor_auth: oauth2 when rproxy-0 gates the site with oauth2-proxy (the probe then expects the
+#                   oauth2-proxy sign-in page), none when rproxy-0 passes requests straight through
+#   edge_ip:        optional; pin the Cloudflare edge IP instead of resolving it at deploy time
+#   health_accept_redirects: true when health_path may answer with a redirect/login (3xx/401/403);
+#                   any answer from the app counts, except the nginx catch-all redirect
+#   internal_dns_expected_ip: optional; IP the internal resolvers must return ("" = only require an answer,
+#                   for names without split DNS)
+service_path_services:
+  - service: lidarr
+    fqdn: lidarr.refol.us
+    backend_host: lidarr-0
+    backend_port: 8686
+    health_path: /ping
+    frontdoor_auth: oauth2
+  - service: sonarr
+    fqdn: sonarr.refol.us
+    backend_host: sonarr-0
+    backend_port: 8989
+    health_path: /ping
+    frontdoor_auth: oauth2
+  - service: radarr
+    fqdn: radarr.refol.us
+    backend_host: radarr-0
+    backend_port: 7878
+    health_path: /ping
+    frontdoor_auth: oauth2
+  # Health paths verified live on 2026-11-16: ombi (history), lab, sabnzbd, semaphore.
+  # Services marked "unverified" were down when added; confirm their health_path once they are up.
+  - service: ombi
+    fqdn: ombi.refol.us
+    backend_host: ombi-0
+    backend_port: 3579
+    health_path: /
+    frontdoor_auth: none
+  - service: books
+    fqdn: books.refol.us
+    backend_host: books-0
+    backend_port: 8083
+    health_path: /  # unverified (Calibre-Web, redirects to /login)
+    health_accept_redirects: true
+    frontdoor_auth: none
+  - service: catalog
+    fqdn: catalog.refol.us
+    backend_host: books-0
+    backend_port: 8081
+    health_path: /  # unverified (Calibre content server)
+    health_accept_redirects: true
+    frontdoor_auth: oauth2
+  - service: lazy
+    fqdn: lazy.refol.us
+    backend_host: books-0
+    backend_port: 5299
+    health_path: /  # unverified (LazyLibrarian, redirects)
+    health_accept_redirects: true
+    frontdoor_auth: oauth2
+  - service: lab
+    fqdn: lab.refol.us
+    backend_host: redmine-0
+    backend_port: 80
+    health_path: /login
+    frontdoor_auth: none
+  - service: sabnzbd
+    fqdn: sabnzbd.refol.us
+    backend_host: sabnzbd-0
+    backend_port: 8080
+    health_path: /api?mode=version
+    frontdoor_auth: oauth2
+  - service: semaphore
+    fqdn: semaphore.refol.us
+    backend_host: semaphore-0
+    backend_port: 3000
+    health_path: /api/ping
+    frontdoor_auth: none
+  - service: tautulli
+    fqdn: tautulli.refol.us
+    backend_host: tautulli-0
+    backend_port: 8181
+    health_path: /status  # unverified (Tautulli container health check endpoint)
+    health_accept_redirects: true
+    frontdoor_auth: none
+  - service: code
+    fqdn: code.refol.us
+    backend_host: ansible-1
+    backend_port: 8000
+    health_path: /healthz  # unverified (code-server)
+    health_accept_redirects: true
+    frontdoor_auth: oauth2
+  - service: demo-ecube
+    fqdn: demo.ecube.one
+    backend_host: ecube-1
+    backend_port: 80
+    health_path: /  # unverified (backend unreachable when added)
+    health_accept_redirects: true
+    frontdoor_auth: none
+    internal_dns_expected_ip: ""  # no split DNS: internal resolvers return the Cloudflare addresses

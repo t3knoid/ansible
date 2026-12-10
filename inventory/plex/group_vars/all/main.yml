@@ -1,6 +1,8 @@
 ---
 
 python3_version: 3.12
+python3_venv_folder: "/opt/python_{{ python3_version }}"
+ansible_python_interpreter: "{{ python3_venv_folder }}/bin/python3"
 
 fstab_mounts:
   - device: "192.168.2.240:/volume1/Photos"
@@ -59,5 +61,8 @@ rproxy_setup_sites:
       - 24.105.250.200
       - 70.107.117.124
     restricted: false
+    enabled: false
 
 nginx_setup_disable_default_site: true
+
+node_exporter_port: 9200

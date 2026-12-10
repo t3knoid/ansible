@@ -1,12 +1,32 @@
 ---
-- name: Download and Extract Node xporter
+- name: Ensure cron is installed
+  ansible.builtin.package:
+    name: cron
+    state: present
+
+- name: Create Node Exporter system group
+  ansible.builtin.group:
+    name: "{{ node_exporter_setup_group }}"
+    state: present
+    system: true
+
+- name: Create Node Exporter system user
+  ansible.builtin.user:
+    name: "{{ node_exporter_setup_user }}"
+    group: "{{ node_exporter_setup_group }}"
+    shell: /sbin/nologin
+    state: present
+    system: true
+    createhome: false
+
+- name: Download and Extract Node Exporter
   ansible.builtin.unarchive:
     src: >
       https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_setup_version }}/node_exporter-{{ node_exporter_setup_version }}.linux-amd64.tar.gz
     dest: /opt/
     remote_src: true
     creates: "/opt/node_exporter-{{ node_exporter_setup_version }}.linux-amd64"
-    mode: '0755'
+    mode: "0755"
 
 - name: Create symlink for Node Exporter
   ansible.builtin.file:
@@ -30,3 +50,138 @@
     group: "{{ node_exporter_setup_group }}"
     mode: "{{ node_exporter_setup_mode }}"
     remote_src: true
+
+- name: Create Node Exporter textfile collector directory
+  ansible.builtin.file:
+    path: "{{ node_exporter_setup_textfile_collector_dir }}"
+    state: directory
+    owner: root
+    group: "{{ node_exporter_setup_group }}"
+    mode: "0775"
+
+- name: Install Linux updates metrics script for apt-based hosts
+  ansible.builtin.template:
+    src: check_updates.sh.j2
+    dest: "{{ node_exporter_setup_linux_updates_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: ansible_distribution in ['Ubuntu', 'Debian']
+
+- name: Seed Linux updates metrics file for apt-based hosts
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmp_file="$(mktemp)"
+    {{ node_exporter_setup_linux_updates_script_path }} > "$tmp_file"
+    install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" "{{ node_exporter_setup_linux_updates_metrics_path }}"
+    rm -f "$tmp_file"
+  args:
+    executable: /bin/bash
+  changed_when: true
+  when: ansible_distribution in ['Ubuntu', 'Debian']
+
+- name: Schedule Linux updates metrics cron job for apt-based hosts
+  ansible.builtin.cron:
+    name: node_exporter_linux_updates_metrics
+    minute: "{{ node_exporter_setup_linux_updates_cron_minute }}"
+    user: root
+    job: >-
+      /bin/bash -c 'set -euo pipefail;
+      tmp_file="$(mktemp)";
+      {{ node_exporter_setup_linux_updates_script_path }} > "$tmp_file";
+      install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" {{ node_exporter_setup_linux_updates_metrics_path }};
+      rm -f "$tmp_file"'
+  when: ansible_distribution in ['Ubuntu', 'Debian']
+
+- name: Check for Proxmox VE installation
+  ansible.builtin.stat:
+    path: /usr/bin/pveversion
+  register: node_exporter_setup_pveversion
+
+- name: Install Proxmox VE updates metrics script
+  ansible.builtin.template:
+    src: check_pve_updates.sh.j2
+    dest: "{{ node_exporter_setup_pve_updates_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: node_exporter_setup_pveversion.stat.exists
+
+- name: Seed Proxmox VE updates metrics file
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmp_file="$(mktemp)"
+    {{ node_exporter_setup_pve_updates_script_path }} > "$tmp_file"
+    install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" "{{ node_exporter_setup_pve_updates_metrics_path }}"
+    rm -f "$tmp_file"
+  args:
+    executable: /bin/bash
+  changed_when: true
+  when: node_exporter_setup_pveversion.stat.exists
+
+- name: Schedule Proxmox VE updates metrics cron job
+  ansible.builtin.cron:
+    name: node_exporter_pve_updates_metrics
+    minute: "{{ node_exporter_setup_pve_updates_cron_minute }}"
+    user: root
+    job: >-
+      /bin/bash -c 'set -euo pipefail;
+      tmp_file="$(mktemp)";
+      {{ node_exporter_setup_pve_updates_script_path }} > "$tmp_file";
+      install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" {{ node_exporter_setup_pve_updates_metrics_path }};
+      rm -f "$tmp_file"'
+  when: node_exporter_setup_pveversion.stat.exists
+
+- name: Install failed services metrics script for systemd hosts
+  ansible.builtin.template:
+    src: check_failed_services.sh.j2
+    dest: "{{ node_exporter_setup_failed_services_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: ansible_service_mgr == 'systemd'
+
+- name: Seed failed services metrics file for systemd hosts
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmp_file="$(mktemp)"
+    {{ node_exporter_setup_failed_services_script_path }} > "$tmp_file"
+    install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" "{{ node_exporter_setup_failed_services_metrics_path }}"
+    rm -f "$tmp_file"
+  args:
+    executable: /bin/bash
+  changed_when: true
+  when: ansible_service_mgr == 'systemd'
+
+- name: Schedule failed services metrics cron job for systemd hosts
+  ansible.builtin.cron:
+    name: node_exporter_failed_services_metrics
+    minute: "{{ node_exporter_setup_failed_services_cron_minute }}"
+    user: root
+    job: >-
+      /bin/bash -c 'set -euo pipefail;
+      tmp_file="$(mktemp)";
+      {{ node_exporter_setup_failed_services_script_path }} > "$tmp_file";
+      install -o root -g {{ node_exporter_setup_group }} -m 0644 "$tmp_file" {{ node_exporter_setup_failed_services_metrics_path }};
+      rm -f "$tmp_file"'
+  when: ansible_service_mgr == 'systemd'
+
+- name: Create Node Exporter systemd service
+  ansible.builtin.template:
+    src: node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd and restart node_exporter
+
+- name: Enable Node Exporter service
+  ansible.builtin.systemd:
+    name: node_exporter
+    enabled: true
+    daemon_reload: true
+
+- name: Start Node Exporter service
+  ansible.builtin.systemd:
+    name: node_exporter
+    state: started

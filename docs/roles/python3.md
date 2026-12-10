@@ -16,11 +16,12 @@ Installs Python 3 from the Python Software Foundation (PSF) repository. There is
 | Variable | Default Value | Description |
 |----------|---------------|-------------|
 | `python3_version` | `3.12` |  |
+| `python3_set_as_system_default` | `false` | the distro-shipped Python) on most hosts, so only opt in where truly needed. |
 | `python3_repo_key_local` | `"/etc/apt/trusted.gpg.d/deadsnakes.asc"` |  |
 | `python3_repo_base_url` | `"https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu"` |  |
 | `python3_repo_key_url` | `"https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xBA6932366A755776"` |  |
 | `python3_repo_deadsnakes_signing_key` | `"4096R/F23C5A6CF475977595C89F51BA6932366A755776"` |  |
-| `python3_repo_deadsnakes_ppa` | `"deb https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu noble main"` |  |
+| `python3_repo_deadsnakes_ppa` | `"deb https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu {{ ansible_distribution_release | default('noble') }} main"` |  |
 | `python3_packages_to_install` | `` |  |
 | `python3_venv_folder` | `"/opt/python_{{ python3_version }}"` |  |
 | `python3_venv_packages_to_install` | `` |  |

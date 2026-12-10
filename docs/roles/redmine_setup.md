@@ -28,19 +28,23 @@ Redmine Setup installs and configures an [Redmine](https://www.redmine.org/). Th
 | `redmine_setup_apache_default_conf` | `/etc/apache2/sites-enabled/000-default.conf` |  |
 | `redmine_setup_smtp_settings_address` | `smtp-relay.gmail.com` |  |
 | `redmine_setup_smtp_settings_port` | `587` |  |
+| `redmine_setup_user` | `"{{ users_list[0].username }}"` |  |
 | `redmine_setup_mount_point` | `/nfs/backups` | redmine_setup_db_password |
 | `redmine_setup_backup_prefix` | `"redmine_"` |  |
 | `redmine_setup_backup_filename` | `"{{ redmine_setup_backup_prefix }}{{ ansible_date_time.iso8601_basic_short }}.sqlc"` |  |
 | `redmine_setup_backup_dir` | `"{{ redmine_setup_mount_point }}/redmine"` |  |
 | `redmine_setup_backup_path` | `"{{ redmine_setup_backup_dir }}/{{ redmine_setup_backup_filename }}"` |  |
 | `redmine_setup_restore_path` | `""` |  |
-| `redmine_setup_wiki_mirror_repo_path` | `"/data/redmine/wiki-mirror/repo"` | Redmine setup defaults |
+| `redmine_setup_wiki_mirror_repo_path` | `"/data/redmine/wiki-mirror"` | Redmine setup defaults |
 | `redmine_setup_wiki_mirror_extension` | `"md"` |  |
 | `redmine_setup_wiki_mirror_debug` | `false` |  |
 | `redmine_setup_url` | `"https://api.redmine.refol.us"` | Redmine API access |
 | `redmine_setup_project` | `"home-lab"` |  |
 | `redmine_setup_wiki_mirror_repo_url` | `"https://github.com/t3knoid/homelab.git"` | GitHub repo (HTTPS) |
 | `redmine_setup_wiki_mirror_repo_path_remote` | `"t3knoid/homelab.git"` |  |
+| `redmine_setup_github_user_name` | `"t3knoid"` |  |
+| `redmine_setup_github_user_email` | `"t3knoid@users.noreply.github.com"` |  |
+| `redmine_setup_default_project` | `"home-lab"` | See vault for redmine_setup_api_key and redmine_setup_github_token |
 
 ## 📦 Vars
 _No constant variables found._
@@ -53,6 +57,9 @@ _No constant variables found._
 - Ensure extraction folder exists
 - Download and extract Redmine source code
 - Chown Redmine extracted source code with www-data
+- Remove default Redmine root routes
+- Remove old Home Lab project root route
+- Set Home Lab wiki as Redmine home page
 - Create softlink of extracted source code to root directory
 - Copy database.yml to target machine
 - Copy configuration.yml to target machine
