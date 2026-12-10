@@ -145,12 +145,19 @@
     mode: '0755'
   when: win11_business_template_use_autounattend
 
-- name: Validate autounattend admin password
+- name: Validate autounattend accounts
   ansible.builtin.assert:
     that:
+      - win11_business_template_ansible_user | length > 0
+      - win11_business_template_ansible_password | length > 0
       - win11_business_template_autounattend_admin_password | length > 0
     fail_msg: >-
-      Set win11_business_template_autounattend_admin_password when using autounattend.
+      Set win11_business_template_ansible_user, win11_business_template_ansible_password
+      and win11_business_template_autounattend_admin_password when using autounattend.
+      By default they come from global_vm_template_user and global_vm_template_user_password
+      in the global vault.
+    quiet: true
+  no_log: true
   when: win11_business_template_use_autounattend
 
 - name: Render autounattend.xml
@@ -158,6 +165,7 @@
     src: "{{ win11_business_template_autounattend_template }}"
     dest: "{{ win11_business_template_autounattend_xml_path }}"
     mode: '0644'
+  diff: false  # the file contains passwords
   register: win11_business_template_autounattend_xml
   when: win11_business_template_use_autounattend
 

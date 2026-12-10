@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# Runs once from autounattend FirstLogonCommands (auto-logon as Administrator).
+# Runs once from autounattend FirstLogonCommands (auto-logon as the Ansible service account).
 # Installs the VirtIO drivers and QEMU guest agent, and turns on remote management.
 # Log: C:\Windows\Temp\firstlogon.log
 
@@ -28,6 +28,9 @@ function Install-Msi([string]$Path, [string]$Name) {
         Write-Warning "$Name install exited with code $($process.ExitCode)"
     }
 }
+
+# The Ansible service account is used for automation, so its password must not expire.
+Set-LocalUser -Name '{{ win11_business_template_ansible_user | replace("'", "''") }}' -PasswordNeverExpires $true
 
 $virtio = Find-VirtioDrive
 if ($virtio) {
@@ -82,10 +85,36 @@ if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction Silentl
 {% endif %}
 
 {% if win11_business_template_enable_winrm %}
-# WinRM over HTTP (5985). Ansible's NTLM or Kerberos authentication encrypts the messages.
+# WinRM, following https://docs.ansible.com/projects/ansible/latest/os_guide/windows_winrm.html
+# Basic authentication and unencrypted traffic stay disabled (the WinRM defaults).
 Write-Output 'Enabling WinRM'
 Enable-PSRemoting -Force -SkipNetworkProfileCheck
 Set-Service -Name WinRM -StartupType Automatic
+
+# Let local administrator accounts other than the built-in Administrator get a full
+# (not filtered) token over the network. Not needed for domain accounts.
+New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' `
+    -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
+
+{% if win11_business_template_winrm_https %}
+# HTTPS listener with a self-signed certificate. Clones of the template must replace it,
+# because the certificate names the template's computer name.
+$certificate = New-SelfSignedCertificate -DnsName $env:COMPUTERNAME `
+    -CertStoreLocation 'Cert:\LocalMachine\My' `
+    -NotAfter (Get-Date).AddYears({{ win11_business_template_winrm_cert_validity_years }})
+Get-ChildItem -Path 'WSMan:\localhost\Listener' |
+    Where-Object { $_.Keys -contains 'Transport=HTTPS' } |
+    Remove-Item -Recurse -Force
+New-Item -Path 'WSMan:\localhost\Listener' -Transport HTTPS -Address * `
+    -Port {{ win11_business_template_winrm_https_port }} `
+    -CertificateThumbPrint $certificate.Thumbprint -Force | Out-Null
+if (-not (Get-NetFirewallRule -Name 'WINRM-HTTPS-In-TCP' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'WINRM-HTTPS-In-TCP' -DisplayName 'Windows Remote Management (HTTPS-In)' `
+        -Enabled True -Direction Inbound -Protocol TCP -Action Allow `
+        -LocalPort {{ win11_business_template_winrm_https_port }} -Profile Any | Out-Null
+}
+{% endif %}
+winrm enumerate winrm/config/Listener
 {% endif %}
 
 Write-Output 'First logon setup complete'

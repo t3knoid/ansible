@@ -117,15 +117,28 @@
           <Value>{{ win11_business_template_autounattend_admin_password | e }}</Value>
           <PlainText>true</PlainText>
         </AdministratorPassword>
+        <!-- Ansible service account: same user and password as the Ubuntu image. -->
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>{{ win11_business_template_ansible_user | e }}</Name>
+            <DisplayName>Ansible user</DisplayName>
+            <Description>Ansible service account</Description>
+            <Group>Administrators</Group>
+            <Password>
+              <Value>{{ win11_business_template_ansible_password | e }}</Value>
+              <PlainText>true</PlainText>
+            </Password>
+          </LocalAccount>
+        </LocalAccounts>
       </UserAccounts>
 
-      <!-- Sign in once as Administrator so FirstLogonCommands run. -->
+      <!-- Sign in once as the Ansible service account so FirstLogonCommands run. -->
       <AutoLogon>
         <Enabled>true</Enabled>
         <LogonCount>1</LogonCount>
-        <Username>Administrator</Username>
+        <Username>{{ win11_business_template_ansible_user | e }}</Username>
         <Password>
-          <Value>{{ win11_business_template_autounattend_admin_password | e }}</Value>
+          <Value>{{ win11_business_template_ansible_password | e }}</Value>
           <PlainText>true</PlainText>
         </Password>
       </AutoLogon>
