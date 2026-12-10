@@ -9,6 +9,9 @@ _Inventory for `ansible` hosts_
 - `ansible-0`
 - `ansible-1`
 
+### `baremetal`
+- `ansible-2`
+
 ### `code_server`
 - `ansible-1`
 
@@ -75,18 +78,20 @@ _No group variables defined._
 
 ## 🧩 Group Children
 ### `linux`
+- `baremetal`
 - `vms`
 
 ### `terraform`
 - `ansible`
 
 ### `ansible`
+- `baremetal`
 - `vms`
 
 ### `rproxy`
 - `rproxy_main`
-- `rproxy_primary`
 - `rproxy_secondary`
+- `rproxy_primary`
 
 ### `cname`
 - `code_server`
