@@ -78,20 +78,20 @@ _No group variables defined._
 
 ## 🧩 Group Children
 ### `linux`
-- `baremetal`
 - `vms`
+- `baremetal`
 
 ### `terraform`
 - `ansible`
 
 ### `ansible`
-- `baremetal`
 - `vms`
+- `baremetal`
 
 ### `rproxy`
+- `rproxy_primary`
 - `rproxy_main`
 - `rproxy_secondary`
-- `rproxy_primary`
 
 ### `cname`
 - `code_server`
