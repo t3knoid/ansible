@@ -46,6 +46,8 @@ flowchart LR
 
 The `win11_business` role runs on the Proxmox node and drives `qm` directly. It doesn't use Terraform, because a template is built once and isn't managed for its lifetime.
 
+The role is **create-only**, like the Terraform VM workflow. If the VMID already exists, it skips every create and configure step and reports `ok`; it never changes an existing VM's hardware. To apply changed settings, rebuild with `win11_business_template_remove_existing=true`, which stops and destroys the VM first. The steps at the end (waiting for shutdown, removing the autounattend files, `qm template`) check the VM's current config, so a rerun only reports `changed` for work it actually does.
+
 ### Virtual hardware
 
 The role creates a VM that meets Windows 11 requirements and uses paravirtualized devices:

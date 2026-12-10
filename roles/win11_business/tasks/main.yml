@@ -1,4 +1,8 @@
 ---
+# Create-only: the VM is created and configured only when it doesn't exist yet, or when
+# win11_business_template_remove_existing destroys it first. An existing VM's hardware
+# is never changed, so a rerun reports "ok" until the cleanup and convert steps at the end.
+
 - name: Load JSON .vmlist file content from proxmox node
   ansible.builtin.slurp:
     src: "/etc/pve/.vmlist"
@@ -10,240 +14,269 @@
       {{ win11_business_template_vmid | string in (win11_business_template_vmlist.content | b64decode | from_json | json_query('keys(ids)')) }}
 
 - name: Remove existing virtual machine
-  ansible.builtin.command: "qm destroy {{ win11_business_template_vmid }} --purge"
-  args:
-    removes: "/etc/pve/qemu-server/{{ win11_business_template_vmid }}.conf"
-  changed_when: false
   when:
     - win11_business_template_vm_exists
     - win11_business_template_remove_existing
+  block:
+    - name: Read existing virtual machine status
+      ansible.builtin.command:
+        argv:
+          - qm
+          - status
+          - "{{ win11_business_template_vmid }}"
+      register: win11_business_template_existing_status
+      changed_when: false
 
-- name: Ensure VM is created
-  ansible.builtin.command:
-    argv:
-      - qm
-      - create
-      - "{{ win11_business_template_vmid }}"
-      - --name
-      - "{{ win11_business_template_name }}"
-      - --memory
-      - "{{ win11_business_template_memory_mb }}"
-      - --net0
-      - "{{ win11_business_template_network_device }}"
-      - --scsihw
-      - "{{ win11_business_template_scsi_controller_model }}"
-      - --agent
-      - "enabled={{ win11_business_template_agent_enabled | ternary('1', '0') }}"
-      - --cpu
-      - "cputype={{ win11_business_template_cpu_type }}"
-      - --cores
-      - "{{ win11_business_template_cores }}"
-      - --sockets
-      - "{{ win11_business_template_sockets }}"
-      - --ostype
-      - "{{ win11_business_template_ostype }}"
-    creates: "/etc/pve/qemu-server/{{ win11_business_template_vmid }}.conf"
-  changed_when: false
+    - name: Stop existing virtual machine
+      ansible.builtin.command:
+        argv:
+          - qm
+          - stop
+          - "{{ win11_business_template_vmid }}"
+      changed_when: true
+      when: "'running' in win11_business_template_existing_status.stdout"
 
-- name: Ensure ISO tools are installed
-  ansible.builtin.apt:
-    name: genisoimage
-    state: present
-  when: win11_business_template_install_iso_tools
+    - name: Destroy existing virtual machine
+      ansible.builtin.command:
+        argv:
+          - qm
+          - destroy
+          - "{{ win11_business_template_vmid }}"
+          - --purge
+      changed_when: true
 
-- name: Configure machine type and BIOS
-  ansible.builtin.command:
-    argv:
-      - qm
-      - set
-      - "{{ win11_business_template_vmid }}"
-      - --machine
-      - "{{ win11_business_template_machine_type }}"
-      - --bios
-      - "{{ win11_business_template_bios }}"
-  changed_when: false
+- name: Decide whether to create the virtual machine
+  ansible.builtin.set_fact:
+    win11_business_template_create_vm: >-
+      {{ not win11_business_template_vm_exists or win11_business_template_remove_existing }}
 
-- name: Ensure primary disk exists
-  ansible.builtin.command: >
-    qm set {{ win11_business_template_vmid }} --scsi0 {{ win11_business_template_storage }}:{{ win11_business_template_disk_size_gb }}
-  changed_when: false
+- name: Report that the existing virtual machine is kept
+  ansible.builtin.debug:
+    msg: >-
+      VM {{ win11_business_template_vmid }} already exists; skipping creation and configuration.
+      Set win11_business_template_remove_existing=true to rebuild it.
+  when: not win11_business_template_create_vm
 
-- name: Add UEFI EFI disk
-  ansible.builtin.command:
-    argv:
-      - qm
-      - set
-      - "{{ win11_business_template_vmid }}"
-      - --efidisk0
-      - >-
-        {{ win11_business_template_efidisk_storage }}:{{ win11_business_template_efidisk_size_gb }},efitype={{
-        win11_business_template_efidisk_type }},pre-enrolled-keys={{
-        win11_business_template_uefi_enrolled_keys | ternary('1', '0') }}
-  changed_when: false
-  when: win11_business_template_enable_uefi
+- name: Create and configure the virtual machine
+  when: win11_business_template_create_vm
+  block:
+    - name: Validate VirtIO driver ISO is set
+      ansible.builtin.assert:
+        that:
+          - win11_business_template_virtio_iso_file | length > 0
+        fail_msg: >-
+          Set template.win_11_business.virtio_iso (or win11_business_template_virtio_iso_file)
+          to the VirtIO driver ISO name. Windows Setup can't see the virtio-scsi disk without it.
 
-- name: Add TPM device
-  ansible.builtin.command:
-    argv:
-      - qm
-      - set
-      - "{{ win11_business_template_vmid }}"
-      - --tpmstate0
-      - >-
-        {{ win11_business_template_tpm_storage }}:{{ win11_business_template_tpm_size_gb }},version={{
-        win11_business_template_tpm_version }}
-  changed_when: false
-  when: win11_business_template_enable_tpm
+    - name: Validate autounattend accounts
+      ansible.builtin.assert:
+        that:
+          - win11_business_template_ansible_user | length > 0
+          - win11_business_template_ansible_password | length > 0
+          - win11_business_template_autounattend_admin_password | length > 0
+        fail_msg: >-
+          Set win11_business_template_ansible_user, win11_business_template_ansible_password
+          and win11_business_template_autounattend_admin_password when using autounattend.
+          By default they come from global_vm_template_user and global_vm_template_user_password
+          in the global vault.
+        quiet: true
+      no_log: true
+      when: win11_business_template_use_autounattend
 
-- name: Validate VirtIO driver ISO is set
-  ansible.builtin.assert:
-    that:
-      - win11_business_template_virtio_iso_file | length > 0
-    fail_msg: >-
-      Set template.win_11_business.virtio_iso (or win11_business_template_virtio_iso_file)
-      to the VirtIO driver ISO name. Windows Setup can't see the virtio-scsi disk without it.
+    - name: Resolve ISO paths on Proxmox storage
+      ansible.builtin.command:
+        argv:
+          - pvesm
+          - path
+          - "{{ win11_business_template_iso_storage }}:iso/{{ item }}"
+      loop:
+        - "{{ win11_business_template_iso_file }}"
+        - "{{ win11_business_template_virtio_iso_file }}"
+      register: win11_business_template_iso_paths
+      changed_when: false
 
-- name: Resolve ISO paths on Proxmox storage
-  ansible.builtin.command:
-    argv:
-      - pvesm
-      - path
-      - "{{ win11_business_template_iso_storage }}:iso/{{ item }}"
-  loop:
-    - "{{ win11_business_template_iso_file }}"
-    - "{{ win11_business_template_virtio_iso_file }}"
-  register: win11_business_template_iso_paths
-  changed_when: false
+    - name: Check ISOs exist on Proxmox storage
+      ansible.builtin.stat:
+        path: "{{ item.stdout }}"
+      loop: "{{ win11_business_template_iso_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      register: win11_business_template_iso_stats
 
-- name: Check ISOs exist on Proxmox storage
-  ansible.builtin.stat:
-    path: "{{ item.stdout }}"
-  loop: "{{ win11_business_template_iso_paths.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  register: win11_business_template_iso_stats
+    - name: Validate ISOs exist on Proxmox storage
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: "ISO not found on Proxmox storage: {{ item.stat.path | default(item.item.stdout) }}"
+        quiet: true
+      loop: "{{ win11_business_template_iso_stats.results }}"
+      loop_control:
+        label: "{{ item.item.item }}"
 
-- name: Validate ISOs exist on Proxmox storage
-  ansible.builtin.assert:
-    that:
-      - item.stat.exists
-    fail_msg: "ISO not found on Proxmox storage: {{ item.stat.path | default(item.item.stdout) }}"
-    quiet: true
-  loop: "{{ win11_business_template_iso_stats.results }}"
-  loop_control:
-    label: "{{ item.item.item }}"
+    - name: Ensure ISO tools are installed
+      ansible.builtin.apt:
+        name: genisoimage
+        state: present
+      when: win11_business_template_install_iso_tools
 
-- name: Attach Windows 11 ISO
-  ansible.builtin.command: >
-    qm set {{ win11_business_template_vmid }} --ide2 {{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_iso_file }},media=cdrom
-  changed_when: false
+    - name: Create VM
+      ansible.builtin.command:
+        argv:
+          - qm
+          - create
+          - "{{ win11_business_template_vmid }}"
+          - --name
+          - "{{ win11_business_template_name }}"
+          - --memory
+          - "{{ win11_business_template_memory_mb }}"
+          - --net0
+          - "{{ win11_business_template_network_device }}"
+          - --scsihw
+          - "{{ win11_business_template_scsi_controller_model }}"
+          - --agent
+          - "enabled={{ win11_business_template_agent_enabled | ternary('1', '0') }}"
+          - --cpu
+          - "cputype={{ win11_business_template_cpu_type }}"
+          - --cores
+          - "{{ win11_business_template_cores }}"
+          - --sockets
+          - "{{ win11_business_template_sockets }}"
+          - --ostype
+          - "{{ win11_business_template_ostype }}"
+          - --machine
+          - "{{ win11_business_template_machine_type }}"
+          - --bios
+          - "{{ win11_business_template_bios }}"
+      changed_when: true
 
-- name: Ensure snippets directory exists
-  ansible.builtin.file:
-    path: "/var/lib/vz/snippets"
-    state: directory
-    mode: '0755'
-  when: win11_business_template_use_autounattend
+    - name: Add primary disk
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --scsi0
+          - "{{ win11_business_template_storage }}:{{ win11_business_template_disk_size_gb }}"
+      changed_when: true
 
-- name: Validate autounattend accounts
-  ansible.builtin.assert:
-    that:
-      - win11_business_template_ansible_user | length > 0
-      - win11_business_template_ansible_password | length > 0
-      - win11_business_template_autounattend_admin_password | length > 0
-    fail_msg: >-
-      Set win11_business_template_ansible_user, win11_business_template_ansible_password
-      and win11_business_template_autounattend_admin_password when using autounattend.
-      By default they come from global_vm_template_user and global_vm_template_user_password
-      in the global vault.
-    quiet: true
-  no_log: true
-  when: win11_business_template_use_autounattend
+    - name: Add UEFI EFI disk
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --efidisk0
+          - >-
+            {{ win11_business_template_efidisk_storage }}:{{ win11_business_template_efidisk_size_gb }},efitype={{
+            win11_business_template_efidisk_type }},pre-enrolled-keys={{
+            win11_business_template_uefi_enrolled_keys | ternary('1', '0') }}
+      changed_when: true
+      when: win11_business_template_enable_uefi
 
-- name: Render autounattend.xml
-  ansible.builtin.template:
-    src: "{{ win11_business_template_autounattend_template }}"
-    dest: "{{ win11_business_template_autounattend_xml_path }}"
-    owner: root
-    group: root
-    mode: '0600'
-  diff: false  # the file contains passwords
-  register: win11_business_template_autounattend_xml
-  when: win11_business_template_use_autounattend
+    - name: Add TPM device
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --tpmstate0
+          - >-
+            {{ win11_business_template_tpm_storage }}:{{ win11_business_template_tpm_size_gb }},version={{
+            win11_business_template_tpm_version }}
+      changed_when: true
+      when: win11_business_template_enable_tpm
 
-- name: Render first logon script
-  ansible.builtin.template:
-    src: "{{ win11_business_template_firstlogon_template }}"
-    dest: "{{ win11_business_template_firstlogon_script_path }}"
-    owner: root
-    group: root
-    mode: '0600'
-    newline_sequence: "\r\n"
-  register: win11_business_template_firstlogon_script
-  when: win11_business_template_use_autounattend
+    - name: Attach Windows 11 and VirtIO driver ISOs
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --ide2
+          - "{{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_iso_file }},media=cdrom"
+          - --ide3
+          - "{{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_virtio_iso_file }},media=cdrom"
+      changed_when: true
 
-- name: Check for an existing autounattend ISO
-  ansible.builtin.stat:
-    path: "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
-  register: win11_business_template_autounattend_iso
-  when: win11_business_template_use_autounattend
+    - name: Build and attach the autounattend ISO
+      when: win11_business_template_use_autounattend
+      block:
+        - name: Ensure snippets directory exists
+          ansible.builtin.file:
+            path: "/var/lib/vz/snippets"
+            state: directory
+            mode: '0755'
 
-- name: Build autounattend ISO
-  ansible.builtin.command:
-    argv:
-      - genisoimage
-      - -J
-      - -r
-      - -V
-      - AUTOUNATTEND
-      - -o
-      - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
-      - -graft-points
-      - "autounattend.xml={{ win11_business_template_autounattend_xml_path }}"
-      - "firstlogon.ps1={{ win11_business_template_firstlogon_script_path }}"
-  changed_when: true
-  when:
-    - win11_business_template_use_autounattend
-    - >-
-      not win11_business_template_autounattend_iso.stat.exists
-      or win11_business_template_autounattend_xml is changed
-      or win11_business_template_firstlogon_script is changed
+        - name: Render autounattend.xml
+          ansible.builtin.template:
+            src: "{{ win11_business_template_autounattend_template }}"
+            dest: "{{ win11_business_template_autounattend_xml_path }}"
+            owner: root
+            group: root
+            mode: '0600'
+          diff: false  # the file contains passwords
 
-- name: Restrict the autounattend ISO to root
-  ansible.builtin.file:
-    path: "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
-    owner: root
-    group: root
-    mode: '0600'
-  when: win11_business_template_use_autounattend
+        - name: Render first logon script
+          ansible.builtin.template:
+            src: "{{ win11_business_template_firstlogon_template }}"
+            dest: "{{ win11_business_template_firstlogon_script_path }}"
+            owner: root
+            group: root
+            mode: '0600'
+            newline_sequence: "\r\n"
 
-- name: Attach autounattend ISO
-  ansible.builtin.command:
-    argv:
-      - qm
-      - set
-      - "{{ win11_business_template_vmid }}"
-      - --ide1
-      - >-
-        {{ win11_business_template_autounattend_iso_storage }}:iso/{{
-        win11_business_template_autounattend_iso_name }},media=cdrom
-  changed_when: false
-  when: win11_business_template_use_autounattend
+        - name: Build autounattend ISO
+          ansible.builtin.command:
+            argv:
+              - genisoimage
+              - -J
+              - -r
+              - -V
+              - AUTOUNATTEND
+              - -o
+              - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
+              - -graft-points
+              - "autounattend.xml={{ win11_business_template_autounattend_xml_path }}"
+              - "firstlogon.ps1={{ win11_business_template_firstlogon_script_path }}"
+          changed_when: true
 
-- name: Attach VirtIO drivers ISO
-  ansible.builtin.command: >
-    qm set {{ win11_business_template_vmid }} --ide3 {{ win11_business_template_iso_storage }}:iso/{{ win11_business_template_virtio_iso_file }},media=cdrom
-  changed_when: false
+        - name: Restrict the autounattend ISO to root
+          ansible.builtin.file:
+            path: "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
+            owner: root
+            group: root
+            mode: '0600'
 
-- name: Configure boot order
-  ansible.builtin.command: >
-    qm set {{ win11_business_template_vmid }} --boot order={{ win11_business_template_boot_order }}
-  changed_when: false
+        - name: Attach autounattend ISO
+          ansible.builtin.command:
+            argv:
+              - qm
+              - set
+              - "{{ win11_business_template_vmid }}"
+              - --ide1
+              - >-
+                {{ win11_business_template_autounattend_iso_storage }}:iso/{{
+                win11_business_template_autounattend_iso_name }},media=cdrom
+          changed_when: true
 
-- name: Start VM for manual install
-  ansible.builtin.command: "qm start {{ win11_business_template_vmid }}"
-  changed_when: false
-  when: win11_business_template_start_vm
+    - name: Configure boot order
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ win11_business_template_vmid }}"
+          - --boot
+          - "order={{ win11_business_template_boot_order }}"
+      changed_when: true
+
+    - name: Start VM for install
+      ansible.builtin.command:
+        argv:
+          - qm
+          - start
+          - "{{ win11_business_template_vmid }}"
+      changed_when: true
+      when: win11_business_template_start_vm
 
 - name: Pause for manual Windows installation and sysprep
   ansible.builtin.pause:
@@ -254,11 +287,8 @@
 
 # The autounattend XML and ISO hold the account passwords in plain text. Remove them once
 # the install is finished: after the operator pause, or before converting to a template.
-- name: Remove autounattend files after the install
-  when:
-    - win11_business_template_use_autounattend
-    - win11_business_template_cleanup_autounattend
-    - win11_business_template_pause_for_install or win11_business_template_set_template
+- name: Finish the build
+  when: win11_business_template_pause_for_install or win11_business_template_set_template
   block:
     - name: Wait for the VM to shut down after sysprep
       ansible.builtin.command:
@@ -272,6 +302,15 @@
       delay: "{{ win11_business_template_shutdown_wait_delay }}"
       changed_when: false
 
+    - name: Read VM configuration
+      ansible.builtin.command:
+        argv:
+          - qm
+          - config
+          - "{{ win11_business_template_vmid }}"
+      register: win11_business_template_vm_config
+      changed_when: false
+
     - name: Detach the autounattend ISO
       ansible.builtin.command:
         argv:
@@ -281,6 +320,9 @@
           - --delete
           - ide1
       changed_when: true
+      when:
+        - win11_business_template_cleanup_autounattend
+        - win11_business_template_vm_config.stdout is search('^ide1:', multiline=True)
 
     - name: Delete the autounattend ISO, XML and first logon script
       ansible.builtin.file:
@@ -290,8 +332,15 @@
         - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
         - "{{ win11_business_template_autounattend_xml_path }}"
         - "{{ win11_business_template_firstlogon_script_path }}"
+      when: win11_business_template_cleanup_autounattend
 
-- name: Convert VM to template
-  ansible.builtin.command: "qm template {{ win11_business_template_vmid }}"
-  changed_when: false
-  when: win11_business_template_set_template
+    - name: Convert VM to template
+      ansible.builtin.command:
+        argv:
+          - qm
+          - template
+          - "{{ win11_business_template_vmid }}"
+      changed_when: true
+      when:
+        - win11_business_template_set_template
+        - "win11_business_template_vm_config.stdout is not search('^template: 1', multiline=True)"
