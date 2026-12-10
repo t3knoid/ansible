@@ -2,21 +2,21 @@
 - name: Load JSON .vmlist file content from proxmox node
   ansible.builtin.slurp:
     src: "/etc/pve/.vmlist"
-  register: windows11_business_template_vmlist
+  register: win11_business_template_vmlist
 
 - name: Check if virtual machine exists
   ansible.builtin.set_fact:
-    windows11_business_template_vm_exists: >-
-      {{ windows11_business_template_vmid | string in (windows11_business_template_vmlist.content | b64decode | from_json | json_query('keys(ids)')) }}
+    win11_business_template_vm_exists: >-
+      {{ win11_business_template_vmid | string in (win11_business_template_vmlist.content | b64decode | from_json | json_query('keys(ids)')) }}
 
 - name: Remove existing virtual machine
-  ansible.builtin.command: "qm destroy {{ windows11_business_template_vmid }} --purge"
+  ansible.builtin.command: "qm destroy {{ win11_business_template_vmid }} --purge"
   args:
-    removes: "/etc/pve/qemu-server/{{ windows11_business_template_vmid }}.conf"
+    removes: "/etc/pve/qemu-server/{{ win11_business_template_vmid }}.conf"
   changed_when: false
   when:
-    - windows11_business_template_vm_exists
-    - windows11_business_template_remove_existing
+    - win11_business_template_vm_exists
+    - win11_business_template_remove_existing
 
 - name: Ensure VM is created
   ansible.builtin.command: >
@@ -80,7 +80,7 @@
 - name: Validate autounattend admin password
   ansible.builtin.assert:
     that:
-      - windows11_business_template_autounattend_admin_password | length > 0
+      - win11_business_template_autounattend_admin_password | length > 0
     fail_msg: >-
       Set win11_business_template_autounattend_admin_password when using autounattend.
   when: win11_business_template_use_autounattend

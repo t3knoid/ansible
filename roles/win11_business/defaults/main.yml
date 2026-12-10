@@ -4,14 +4,21 @@ win11_business_template: "{{ template[win11_business_template_os] }}"
 win11_business_template_name: "{{ win11_business_template.name }}"
 win11_business_template_vmid: "{{ win11_business_template.vmid }}"
 win11_business_template_memory_mb: "{{ win11_business_template.memory_mb }}"
+win11_business_template_cores: "{{ win11_business_template.cores | default(2, true) }}"
+win11_business_template_sockets: "{{ win11_business_template.sockets | default(1, true) }}"
+win11_business_template_disk_size_gb: "{{ win11_business_template.disk_size_gb }}"
 win11_business_template_storage: "{{ win11_business_template.storage }}"
+# Proxmox storage holding the Windows, VirtIO and autounattend ISOs (needs the "iso" content type).
+win11_business_template_iso_storage: "{{ win11_business_template.iso_storage | default('local', true) }}"
 win11_business_template_network_device: "{{ win11_business_template.network_device }}"
 win11_business_template_scsi_controller_model: "{{ win11_business_template.scsi_controller_model }}"
 win11_business_template_cpu_type: "{{ win11_business_template.cpu_type }}"
 win11_business_template_agent_enabled: "{{ win11_business_template.agent_enabled | default(true, true) }}"
 win11_business_template_proxmox_node: "{{ win11_business_template.proxmox_node }}"
 win11_business_template_ostype: "{{ win11_business_template.ostype | default('win11', true) }}"
-win11_business_template_iso_file: "{{ win11_business_template.iso }}"
+# q35 is required for the TPM and recommended for Windows 11 guests.
+win11_business_template_machine_type: "{{ win11_business_template.machine_type | default('q35', true) }}"
+win11_business_template_iso_file: "{{ global_os[win11_business_template_os].iso }}"
 win11_business_template_virtio_iso_file: ""
 
 win11_business_template_use_autounattend: true
