@@ -80,3 +80,26 @@ global_hosts:
 
 # Flat hostname -> IP map derived from global_hosts; most roles use this.
 global_ip_addresses: "{{ dict(global_hosts.keys() | zip(global_hosts.values() | map(attribute='ip'))) }}"
+
+# IANA time zone (global_timezone, used by Linux) -> Windows time zone ID (unattend
+# <TimeZone>, tzutil, Set-TimeZone). Values from the Unicode CLDR windowsZones mapping.
+# Add a line here when global_timezone is set to a zone that isn't listed.
+global_windows_timezones:
+  UTC: UTC
+  Etc/UTC: UTC
+  America/New_York: Eastern Standard Time
+  America/Toronto: Eastern Standard Time
+  America/Chicago: Central Standard Time
+  America/Denver: Mountain Standard Time
+  America/Phoenix: US Mountain Standard Time
+  America/Los_Angeles: Pacific Standard Time
+  America/Anchorage: Alaskan Standard Time
+  America/Halifax: Atlantic Standard Time
+  Pacific/Honolulu: Hawaiian Standard Time
+  Europe/London: GMT Standard Time
+  Europe/Paris: Romance Standard Time
+  Europe/Berlin: W. Europe Standard Time
+  Europe/Budapest: Central Europe Standard Time
+  Asia/Manila: Singapore Standard Time
+  Asia/Tokyo: Tokyo Standard Time
+  Australia/Sydney: AUS Eastern Standard Time

@@ -34,6 +34,7 @@ flowchart LR
 | Data | Location | Notes |
 | --- | --- | --- |
 | OS catalog (ISO name, template name, distro) | `global_os` in [roles/global/defaults/main/main.yml](../../roles/global/defaults/main/main.yml) | `win_11_business` and `win_2022_server` |
+| Time zone | `global_timezone` (IANA, for example `America/New_York`), mapped to a Windows ID by `global_windows_timezones` in [roles/global/vars/main.yml](../../roles/global/vars/main.yml); the result is `global_windows_timezone` | Shared by all Windows roles. `win11_business` stops if the zone isn't in the map |
 | Hostname, IP and network | `global_hosts` in [roles/global/vars/main.yml](../../roles/global/vars/main.yml) | Every host, Windows included, must be listed |
 | Template hardware | `template.win_11_business` in [inventory/template/group_vars/all.yml](../../inventory/template/group_vars/all.yml) | VMID, cores, memory, disk, storage, `virtio_iso` |
 | Template host | `[win11]` group in [inventory/template/inventory.ini](../../inventory/template/inventory.ini) | `win11-business-template` |

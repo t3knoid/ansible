@@ -44,7 +44,10 @@ win11_business_template_ansible_password: "{{ global_vm_template_user_password }
 win11_business_template_autounattend_admin_password: "{{ win11_business_template_ansible_password }}"
 win11_business_template_autounattend_product_key: ""
 win11_business_template_autounattend_computer_name: "{{ win11_business_template.name }}"
-win11_business_template_autounattend_timezone: "{{ global_timezone | default('UTC') }}"
+# Windows time zone ID (for example "Eastern Standard Time"), not an IANA name. Comes from
+# global_windows_timezone (global_timezone mapped through global_windows_timezones);
+# set it directly to use a zone that isn't in the map.
+win11_business_template_autounattend_timezone: "{{ global_windows_timezone | default('') }}"
 win11_business_template_autounattend_language: en-US
 win11_business_template_autounattend_iso_storage: "{{ win11_business_template_iso_storage }}"
 win11_business_template_autounattend_iso_dir: /var/lib/vz/template/iso

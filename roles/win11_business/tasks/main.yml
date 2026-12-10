@@ -68,6 +68,18 @@
           Set template.win_11_business.virtio_iso (or win11_business_template_virtio_iso_file)
           to the VirtIO driver ISO name. Windows Setup can't see the virtio-scsi disk without it.
 
+    - name: Validate Windows time zone
+      ansible.builtin.assert:
+        that:
+          - win11_business_template_autounattend_timezone | length > 0
+          - "'/' not in win11_business_template_autounattend_timezone"
+        fail_msg: >-
+          No Windows time zone for global_timezone '{{ global_timezone | default('UTC') }}'.
+          Add it to global_windows_timezones in roles/global/vars/main.yml,
+          or set win11_business_template_autounattend_timezone to a Windows time zone ID
+          (run "tzutil /l" on Windows to list them).
+        quiet: true
+
     - name: Validate autounattend accounts
       ansible.builtin.assert:
         that:

@@ -32,6 +32,9 @@ global_dns_servers:
     - 192.168.20.253
     - 192.168.20.251
 global_timezone: "America/New_York"
+# Windows time zone ID for global_timezone (for example "Eastern Standard Time"); empty
+# when global_windows_timezones (roles/global/vars/main.yml) has no entry for it.
+global_windows_timezone: "{{ global_windows_timezones[global_timezone] | default('') }}"
 global_packages_list:
     - vim
     - net-tools
