@@ -1,0 +1,92 @@
+# {{ ansible_managed }}
+# Runs once from autounattend FirstLogonCommands (auto-logon as Administrator).
+# Installs the VirtIO drivers and QEMU guest agent, and turns on remote management.
+# Log: C:\Windows\Temp\firstlogon.log
+
+$ErrorActionPreference = 'Continue'
+Start-Transcript -Path 'C:\Windows\Temp\firstlogon.log' -Append
+
+function Find-VirtioDrive {
+    foreach ($drive in Get-PSDrive -PSProvider FileSystem) {
+        if (Test-Path (Join-Path $drive.Root 'virtio-win-gt-x64.msi')) {
+            return $drive.Root
+        }
+    }
+    return $null
+}
+
+function Install-Msi([string]$Path, [string]$Name) {
+    if (-not (Test-Path $Path)) {
+        Write-Warning "$Name installer not found: $Path"
+        return
+    }
+    Write-Output "Installing $Name from $Path"
+    $process = Start-Process -FilePath 'msiexec.exe' `
+        -ArgumentList @('/i', "`"$Path`"", '/qn', '/norestart') -Wait -PassThru
+    # 3010 = success, reboot required
+    if ($process.ExitCode -notin @(0, 3010)) {
+        Write-Warning "$Name install exited with code $($process.ExitCode)"
+    }
+}
+
+$virtio = Find-VirtioDrive
+if ($virtio) {
+    Write-Output "VirtIO ISO found at $virtio"
+
+    # Trust the driver publisher so the driver install doesn't stop at a prompt.
+    $catalog = Get-ChildItem -Path (Join-Path $virtio 'vioscsi') -Filter '*.cat' -Recurse -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($catalog) {
+        $signer = (Get-AuthenticodeSignature -FilePath $catalog.FullName).SignerCertificate
+        if ($signer) {
+            $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine')
+            $store.Open('ReadWrite')
+            $store.Add($signer)
+            $store.Close()
+            Write-Output "Trusted driver publisher: $($signer.Subject)"
+        }
+    }
+
+{% if win11_business_template_install_virtio_drivers %}
+    Install-Msi (Join-Path $virtio 'virtio-win-gt-x64.msi') 'VirtIO drivers'
+{% endif %}
+{% if win11_business_template_install_guest_agent %}
+    Install-Msi (Join-Path $virtio 'guest-agent\qemu-ga-x86_64.msi') 'QEMU guest agent'
+    Set-Service -Name 'QEMU-GA' -StartupType Automatic -ErrorAction SilentlyContinue
+    Start-Service -Name 'QEMU-GA' -ErrorAction SilentlyContinue
+{% endif %}
+}
+else {
+    Write-Warning 'VirtIO ISO not found; skipping drivers and guest agent.'
+}
+
+# Windows marks a new network as Public, which blocks WinRM and limits firewall rules.
+Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
+
+{% if win11_business_template_enable_openssh %}
+# OpenSSH Server is a Feature on Demand: this downloads from Windows Update, so the VM
+# needs internet access (directly or through a proxy) at this point.
+Write-Output 'Installing OpenSSH Server'
+$capability = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
+if ($capability -and $capability.State -ne 'Installed') {
+    Add-WindowsCapability -Online -Name $capability.Name
+}
+Set-Service -Name sshd -StartupType Automatic
+Start-Service -Name sshd
+New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -PropertyType String -Force `
+    -Value 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' | Out-Null
+if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' `
+        -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
+}
+{% endif %}
+
+{% if win11_business_template_enable_winrm %}
+# WinRM over HTTP (5985). Ansible's NTLM or Kerberos authentication encrypts the messages.
+Write-Output 'Enabling WinRM'
+Enable-PSRemoting -Force -SkipNetworkProfileCheck
+Set-Service -Name WinRM -StartupType Automatic
+{% endif %}
+
+Write-Output 'First logon setup complete'
+Stop-Transcript

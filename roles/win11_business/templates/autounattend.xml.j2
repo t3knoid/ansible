@@ -114,10 +114,30 @@
       </OOBE>
       <UserAccounts>
         <AdministratorPassword>
-          <Value>{{ win11_business_template_autounattend_admin_password }}</Value>
+          <Value>{{ win11_business_template_autounattend_admin_password | e }}</Value>
           <PlainText>true</PlainText>
         </AdministratorPassword>
       </UserAccounts>
+
+      <!-- Sign in once as Administrator so FirstLogonCommands run. -->
+      <AutoLogon>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>Administrator</Username>
+        <Password>
+          <Value>{{ win11_business_template_autounattend_admin_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </AutoLogon>
+
+      <!-- firstlogon.ps1 is on the autounattend ISO; its drive letter isn't fixed. -->
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Install VirtIO drivers and guest agent, enable remote management</Description>
+          <CommandLine>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\firstlogon.ps1 powershell.exe -NoProfile -ExecutionPolicy Bypass -File %d:\firstlogon.ps1</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
     </component>
   </settings>
 </unattend>

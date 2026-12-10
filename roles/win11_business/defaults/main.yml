@@ -44,6 +44,14 @@ win11_business_template_autounattend_iso_storage: "{{ win11_business_template_is
 win11_business_template_autounattend_iso_dir: /var/lib/vz/template/iso
 win11_business_template_autounattend_iso_name: "autounattend-win11-{{ win11_business_template_vmid }}.iso"
 win11_business_template_autounattend_xml_path: "/var/lib/vz/snippets/autounattend-{{ win11_business_template_vmid }}.xml"
+# Script run once at first logon (auto-logon as Administrator), from the autounattend ISO.
+win11_business_template_firstlogon_template: firstlogon.ps1.j2
+win11_business_template_firstlogon_script_path: "/var/lib/vz/snippets/firstlogon-{{ win11_business_template_vmid }}.ps1"
+win11_business_template_install_virtio_drivers: true
+win11_business_template_install_guest_agent: true
+# OpenSSH Server is a Feature on Demand and needs internet access during the build.
+win11_business_template_enable_openssh: true
+win11_business_template_enable_winrm: false
 win11_business_template_install_iso_tools: true
 
 win11_business_template_bios: "{{ win11_business_template_enable_uefi | ternary('ovmf', 'seabios') }}"
