@@ -64,6 +64,9 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `lan2` | `` |  |
 | `cidr` | `192.168.2.0/24` |  |
 | `gateway` | `192.168.2.1` |  |
+| `lan10` | `` |  |
+| `cidr` | `192.168.10.0/24` |  |
+| `gateway` | `192.168.10.1` |  |
 | `lan20` | `` |  |
 | `cidr` | `192.168.20.0/24` |  |
 | `gateway` | `192.168.20.1` |  |
@@ -117,6 +120,7 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `dns-1` | `{ ip: 192.168.20.253, network: lan20 }` |  |
 | `pxe-0` | `{ ip: 192.168.20.254, network: lan20 }` |  |
 | `util-0` | `{ ip: 192.168.0.56, network: lan0 }` |  |
+| `ansible-2` | `{ ip: 192.168.10.77, network: lan10 }` |  |
 | `global_ip_addresses` | `"{{ dict(global_hosts.keys() | zip(global_hosts.values() | map(attribute='ip'))) }}"` | Flat hostname -> IP map derived from global_hosts; most roles use this. |
 
 ## 📑 Tasks
