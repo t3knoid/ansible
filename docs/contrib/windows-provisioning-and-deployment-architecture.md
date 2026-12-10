@@ -81,8 +81,9 @@ sequenceDiagram
     W->>W: Auto-logon once as ansible
     W->>W: FirstLogonCommands: run firstlogon.ps1
     Note over W: VirtIO drivers + QEMU guest agent,<br/>network set to Private,<br/>WinRM HTTPS listener on 5986
-    R-->>W: (pause) operator runs sysprep, VM shuts down
-    R->>P: Wait for VM stopped, detach and delete autounattend ISO, XML, script
+    W->>W: firstlogon.ps1: sysprep /generalize /oobe /shutdown /unattend:<clone answer file>
+    R->>P: Wait for qm status = stopped (up to 1 hour)
+    R->>P: Detach and delete autounattend ISO, answer files, script
     R->>P: qm template
 ```
 
@@ -109,7 +110,27 @@ The self-signed certificate is issued to the template's computer name and is cop
 
 ### Generalize and convert
 
-A template must be generalized with sysprep so each clone gets a new SID and goes through specialization. Today the role pauses (`win11_business_template_pause_for_install: true`) while the operator waits for the first logon script and runs `sysprep /generalize /oobe /shutdown` in the VM console. Automating this step is tracked in the support document.
+A template must be generalized with sysprep so each clone gets a new SID and goes through specialization. This is automatic (`win11_business_template_sysprep: true`):
+
+1. The last step of `firstlogon.ps1` prepares the image and runs `sysprep /generalize /oobe /shutdown /quiet /unattend:C:\Windows\System32\Sysprep\unattend.xml`. Before that, it:
+   - copies the clone answer file from the autounattend ISO;
+   - deletes the cached build answer files in `C:\Windows\Panther`, which held the passwords;
+   - removes apps installed only for the logged-on user, the most common reason sysprep fails on Windows 11.
+2. The role polls `qm status` until the VM is stopped (`win11_business_template_shutdown_wait_retries` × `_shutdown_wait_delay`, 1 hour by default). Guest reboots during Setup don't count, because the VM process keeps running.
+3. Once it's stopped, the role removes the autounattend ISO and files and runs `qm template` (`win11_business_template_set_template`, `true` by default).
+
+If the VM doesn't stop in time, the role fails with pointers to `C:\Windows\Temp\firstlogon.log` and `C:\Windows\System32\Sysprep\Panther\setuperr.log`, and leaves the files in place. Rerun the role once the VM is stopped to finish.
+
+**Clone answer file** ([sysprep-unattend.xml.j2](../../roles/win11_business/templates/sysprep-unattend.xml.j2)). Without an answer file, `sysprep /oobe` would leave every clone waiting at the interactive setup screens. This file holds no passwords, because the `ansible` account survives sysprep. On each clone's first boot it:
+
+- keeps installed drivers (`PersistAllDeviceInstalls`), so VirtIO devices don't reinstall;
+- gives the clone a random computer name (Stage 2 sets the real one);
+- sets the time zone and locale;
+- skips OOBE.
+
+Both answer files also turn off automatic BitLocker device encryption (`PreventDeviceEncryption`), which would otherwise block sysprep on a VM with a TPM.
+
+For a manual sysprep instead, set `win11_business_template_sysprep: false` and `win11_business_template_pause_for_install: true`. The role then waits at a prompt while you run sysprep in the VM console.
 
 ### Commands
 
@@ -120,11 +141,14 @@ cd ~/ansible
 source /opt/python_3.12/bin/activate
 INV=inventory/template/inventory.ini
 
-# Planned: build the Windows 11 template VM and pause for sysprep.
+# Planned: build the Windows 11 template end to end: install, sysprep, qm template.
 # The account password comes from the global vault (vault_password_file in ansible.cfg);
 # never pass it on the command line.
+ansible-playbook -i $INV playbooks/template/create_win11_business_template.yml -k
+
+# Build and sysprep, but leave the stopped VM as a VM for inspection.
 ansible-playbook -i $INV playbooks/template/create_win11_business_template.yml \
-  -e win11_business_template_pause_for_install=true \
+  -e win11_business_template_set_template=false \
   -k
 
 # Rebuild from scratch: destroy the existing VM with the same VMID first.
@@ -133,7 +157,7 @@ ansible-playbook -i $INV playbooks/template/create_win11_business_template.yml \
   -k
 ```
 
-After sysprep has shut the VM down, convert it with the role (`-e win11_business_template_set_template=true`) or with the existing playbook, which works for any host in a `template` group:
+To convert a stopped VM later, rerun the role with the default `set_template`, or use the existing playbook, which works for any host in a `template` group:
 
 ```shell
 # Implemented

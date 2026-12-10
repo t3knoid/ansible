@@ -225,19 +225,27 @@
             mode: '0600'
             newline_sequence: "\r\n"
 
+        - name: Render sysprep answer file for clones
+          ansible.builtin.template:
+            src: "{{ win11_business_template_sysprep_unattend_template }}"
+            dest: "{{ win11_business_template_sysprep_unattend_path }}"
+            owner: root
+            group: root
+            mode: '0600'
+          when: win11_business_template_sysprep
+
         - name: Build autounattend ISO
           ansible.builtin.command:
-            argv:
-              - genisoimage
-              - -J
-              - -r
-              - -V
-              - AUTOUNATTEND
-              - -o
-              - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
-              - -graft-points
-              - "autounattend.xml={{ win11_business_template_autounattend_xml_path }}"
-              - "firstlogon.ps1={{ win11_business_template_firstlogon_script_path }}"
+            argv: >-
+              {{
+                ['genisoimage', '-J', '-r', '-V', 'AUTOUNATTEND',
+                 '-o', win11_business_template_autounattend_iso_dir ~ '/' ~ win11_business_template_autounattend_iso_name,
+                 '-graft-points',
+                 'autounattend.xml=' ~ win11_business_template_autounattend_xml_path,
+                 'firstlogon.ps1=' ~ win11_business_template_firstlogon_script_path]
+                + (['sysprep-unattend.xml=' ~ win11_business_template_sysprep_unattend_path]
+                   if win11_business_template_sysprep else [])
+              }}
           changed_when: true
 
         - name: Restrict the autounattend ISO to root
@@ -283,14 +291,19 @@
     prompt: >-
       Wait for Windows 11 setup and the first logon script to finish
       (log: C:\Windows\Temp\firstlogon.log), then run sysprep /generalize /oobe /shutdown inside the VM. Press Enter to continue.
-  when: win11_business_template_pause_for_install
+  when:
+    - win11_business_template_pause_for_install
+    - not win11_business_template_sysprep
 
 # The autounattend XML and ISO hold the account passwords in plain text. Remove them once
-# the install is finished: after the operator pause, or before converting to a template.
+# the install is finished: the VM powers off after sysprep, then becomes the template.
 - name: Finish the build
-  when: win11_business_template_pause_for_install or win11_business_template_set_template
+  when: >-
+    win11_business_template_sysprep
+    or win11_business_template_pause_for_install
+    or win11_business_template_set_template
   block:
-    - name: Wait for the VM to shut down after sysprep
+    - name: Wait for Windows Setup and sysprep to power off the VM
       ansible.builtin.command:
         argv:
           - qm
@@ -324,7 +337,7 @@
         - win11_business_template_cleanup_autounattend
         - win11_business_template_vm_config.stdout is search('^ide1:', multiline=True)
 
-    - name: Delete the autounattend ISO, XML and first logon script
+    - name: Delete the autounattend ISO, answer files and first logon script
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
@@ -332,6 +345,7 @@
         - "{{ win11_business_template_autounattend_iso_dir }}/{{ win11_business_template_autounattend_iso_name }}"
         - "{{ win11_business_template_autounattend_xml_path }}"
         - "{{ win11_business_template_firstlogon_script_path }}"
+        - "{{ win11_business_template_sysprep_unattend_path }}"
       when: win11_business_template_cleanup_autounattend
 
     - name: Convert VM to template
@@ -344,3 +358,14 @@
       when:
         - win11_business_template_set_template
         - "win11_business_template_vm_config.stdout is not search('^template: 1', multiline=True)"
+
+  rescue:
+    - name: Report a build that didn't finish
+      ansible.builtin.fail:
+        msg: >-
+          VM {{ win11_business_template_vmid }} didn't power off within
+          {{ (win11_business_template_shutdown_wait_retries | int) * (win11_business_template_shutdown_wait_delay | int) // 60 }}
+          minutes, or cleanup failed. Open its console in Proxmox and check
+          C:\Windows\Temp\firstlogon.log and C:\Windows\System32\Sysprep\Panther\setuperr.log.
+          The autounattend files are left on the node; rerun the role to finish once the VM
+          is stopped. Original error: {{ ansible_failed_result.msg | default('unknown') }}

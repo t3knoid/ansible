@@ -118,4 +118,34 @@ winrm enumerate winrm/config/Listener
 {% endif %}
 
 Write-Output 'First logon setup complete'
+
+{% if win11_business_template_sysprep %}
+# Generalize the image and power off. The role waits for the VM to stop, then converts
+# it to a template. If sysprep fails, the VM stays running and the role times out: see
+# C:\Windows\System32\Sysprep\Panther\setuperr.log.
+Write-Output 'Preparing for sysprep'
+
+# Answer file applied to each clone on first boot (no passwords in it).
+$sysprepUnattend = 'C:\Windows\System32\Sysprep\unattend.xml'
+Copy-Item -Path (Join-Path $PSScriptRoot 'sysprep-unattend.xml') -Destination $sysprepUnattend -Force
+
+# Remove the cached build answer files, which held the account passwords.
+Remove-Item -Path 'C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\autounattend.xml' `
+    -Force -ErrorAction SilentlyContinue
+
+# Sysprep fails if an app is installed for this user but not provisioned for all users
+# (typically a Store app updated after the first logon). Remove those per-user copies.
+$provisioned = (Get-AppxProvisionedPackage -Online).DisplayName
+Get-AppxPackage |
+    Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.Name -notin $provisioned } |
+    ForEach-Object {
+        Write-Output "Removing per-user app $($_.Name)"
+        Remove-AppxPackage -Package $_.PackageFullName -ErrorAction SilentlyContinue
+    }
+
+Write-Output 'Running sysprep /generalize /oobe /shutdown'
 Stop-Transcript
+& "$env:WINDIR\System32\Sysprep\sysprep.exe" /generalize /oobe /shutdown /quiet "/unattend:$sysprepUnattend"
+{% else %}
+Stop-Transcript
+{% endif %}
