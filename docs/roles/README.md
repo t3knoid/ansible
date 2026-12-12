@@ -88,3 +88,4 @@
 | [`vms`](./vms.md) | Provides tasks to manage virtual machines hosted in Proxmox VE. |
 | [`vscode_server`](./vscode_server.md) | Install and configure Microsoft repository for VSCode. |
 | [`wikipedia_setup`](./wikipedia_setup.md) | Deploys and configures a Wikipedia instance using MediaWiki. |
+| [`win11_business`](./win11_business.md) | Creates a Windows 11 Business VM in Proxmox and prepares it for template conversion. |

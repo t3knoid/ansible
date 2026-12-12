@@ -13,26 +13,47 @@ Manage fstab entries on Debian/Ubuntu.
 - Supported on: `Ubuntu` (focal, jammy)
 
 ## ⚙️ Defaults
-_No default variables found._
+| Variable | Default Value | Description |
+|----------|---------------|-------------|
+| `fstab_mounts` | `[]` | health_check: defaults to true; set false to leave this mount out of the health check |
+| `fstab_managed_marker` | `/etc/fstab.ansible-managed.json` | removed from /etc/fstab and its (empty) directory deleted. |
+| `fstab_network_fstypes` | `` | added to their options. |
+| `fstab_fstype_packages` | `` | packages for fstypes that appear in fstab_mounts are installed. |
+| `nfs` | `[nfs-common]` |  |
+| `nfs4` | `[nfs-common]` |  |
+| `cifs` | `[cifs-utils]` |  |
+| `smb3` | `[cifs-utils]` |  |
+| `fstab_network_opts` | `` | x-systemd.mount-timeout=30  give up on a hung mount attempt instead of blocking boot |
+| `fstab_enable_wait_online` | `true` | network mounts are present. |
+| `fstab_healthcheck_enabled` | `true` | (e.g. failed at boot) or stale (stat hangs or returns ESTALE). |
+| `fstab_healthcheck_boot_delay` | `60s` |  |
+| `fstab_healthcheck_interval` | `2min` |  |
+| `fstab_healthcheck_stat_timeout` | `10` | Seconds a stat on the mount point may take before it counts as stale. |
+| `fstab_healthcheck_script` | `/usr/local/sbin/fstab-healthcheck` |  |
+| `fstab_healthcheck_unit` | `fstab-healthcheck` |  |
 
 ## 📦 Vars
 _No constant variables found._
 
 ## 📑 Tasks
 - Initialize fstab mounts list
+- Read managed mounts marker
 - Calculate mounts to remove
-- Store currently defined mount points for future reference
-- Check if filesystems are mounted
 - Unmount filesystems that are no longer defined
-- Remove mount entries from /etc/fstab that are no longer defined
-- Remove mount directories that are no longer defined
+- Remove mount entries and mount points that are no longer defined
 - Check which mount points are already mounted
 - Ensure mount directories exist
+- Build effective mount options
+- Select mounts covered by the health check
+- Install filesystem client packages
 - Add mount entries to /etc/fstab
+- Record managed mount points in marker file
 - Ensure mount entries are presently mounted
+- Configure network wait-online service
+- Configure mount health check
 
 ## 🔔 Handlers
-_No handlers defined._
+- Reload systemd
 
 ## 🔗 Dependencies
 _No dependencies listed._

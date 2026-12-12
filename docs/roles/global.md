@@ -17,7 +17,7 @@ Provides global defaults common to all roles. It provides the IP definition of e
 |----------|---------------|-------------|
 | `global_proxmox_api_host` | `192.168.2.200` |  |
 | `global_proxmox_api_port` | `8006` |  |
-| `global_os` | `` |  |
+| `global_os` | `` | type:   server \| desktop (edition class: Windows Server vs. Windows client) |
 | `ubuntu_24_server` | `` |  |
 | `distro` | `ubuntu` |  |
 | `type` | `server` |  |
@@ -36,13 +36,14 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `version` | `2022` |  |
 | `win_11_business` | `` |  |
 | `distro` | `windows` |  |
-| `type` | `server` |  |
+| `type` | `desktop` |  |
 | `iso` | `en-us_windows_11_business-editions_version_23h2_updated_aug_2024_x64_dvd_4b6aa6b4.iso` |  |
-| `template` | `` |  |
+| `template` | `win11-business-template` |  |
 | `version` | `11` |  |
 | `global_domain_name` | `"refol.us"` |  |
 | `global_dns_servers` | `` |  |
 | `global_timezone` | `"America/New_York"` |  |
+| `global_windows_timezone` | `"{{ global_windows_timezones[global_timezone] | default('') }}"` | when global_windows_timezones (roles/global/vars/main.yml) has no entry for it. |
 | `global_packages_list` | `` |  |
 | `global_host` | `"{{ global_hosts[inventory_hostname] }}"` | non-standard route. |
 | `global_ip_address` | `"{{ global_host.ip }}"` |  |
@@ -106,6 +107,7 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `ecube-1` | `{ ip: 192.168.90.197, network: lan90 }` |  |
 | `ecube-0` | `{ ip: 192.168.20.198, network: lan20 }` |  |
 | `ubu24-template` | `{ ip: 192.168.20.199, network: lan20 }` |  |
+| `w11b-template` | `{ ip: 192.168.20.194, network: lan20 }` |  |
 | `pve-0` | `{ ip: 192.168.2.200, network: lan2 }` |  |
 | `pve-1` | `{ ip: 192.168.2.201, network: lan2 }` |  |
 | `pve-2` | `{ ip: 192.168.2.202, network: lan2 }` |  |
@@ -122,6 +124,25 @@ Provides global defaults common to all roles. It provides the IP definition of e
 | `util-0` | `{ ip: 192.168.0.56, network: lan0 }` |  |
 | `ansible-2` | `{ ip: 192.168.10.77, network: lan10 }` |  |
 | `global_ip_addresses` | `"{{ dict(global_hosts.keys() | zip(global_hosts.values() | map(attribute='ip'))) }}"` | Flat hostname -> IP map derived from global_hosts; most roles use this. |
+| `global_windows_timezones` | `` | Add a line here when global_timezone is set to a zone that isn't listed. |
+| `UTC` | `UTC` |  |
+| `Etc/UTC` | `UTC` |  |
+| `America/New_York` | `Eastern Standard Time` |  |
+| `America/Toronto` | `Eastern Standard Time` |  |
+| `America/Chicago` | `Central Standard Time` |  |
+| `America/Denver` | `Mountain Standard Time` |  |
+| `America/Phoenix` | `US Mountain Standard Time` |  |
+| `America/Los_Angeles` | `Pacific Standard Time` |  |
+| `America/Anchorage` | `Alaskan Standard Time` |  |
+| `America/Halifax` | `Atlantic Standard Time` |  |
+| `Pacific/Honolulu` | `Hawaiian Standard Time` |  |
+| `Europe/London` | `GMT Standard Time` |  |
+| `Europe/Paris` | `Romance Standard Time` |  |
+| `Europe/Berlin` | `W. Europe Standard Time` |  |
+| `Europe/Budapest` | `Central Europe Standard Time` |  |
+| `Asia/Manila` | `Singapore Standard Time` |  |
+| `Asia/Tokyo` | `Tokyo Standard Time` |  |
+| `Australia/Sydney` | `AUS Eastern Standard Time` |  |
 
 ## 📑 Tasks
 - Global
