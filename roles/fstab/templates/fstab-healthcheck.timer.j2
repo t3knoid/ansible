@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Periodic fstab mount health check
+
+[Timer]
+OnBootSec={{ fstab_healthcheck_boot_delay }}
+OnUnitInactiveSec={{ fstab_healthcheck_interval }}
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <SetupUILanguage>
+        <UILanguage>{{ win11_business_template_autounattend_language }}</UILanguage>
+      </SetupUILanguage>
+      <InputLocale>{{ win11_business_template_autounattend_language }}</InputLocale>
+      <SystemLocale>{{ win11_business_template_autounattend_language }}</SystemLocale>
+      <UILanguage>{{ win11_business_template_autounattend_language }}</UILanguage>
+      <UserLocale>{{ win11_business_template_autounattend_language }}</UserLocale>
+    </component>
+
+    <!-- VirtIO drivers from the VirtIO ISO: vioscsi lets Setup see the virtio-scsi disk. -->
+    <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <DriverPaths>
+{% for letter in win11_business_template_virtio_drive_letters %}
+{% set letter_index = loop.index0 %}
+{% for driver in win11_business_template_virtio_drivers %}
+        <PathAndCredentials wcm:action="add" wcm:keyValue="{{ letter_index * (win11_business_template_virtio_drivers | length) + loop.index }}">
+          <Path>{{ letter }}:\{{ driver }}\{{ win11_business_template_virtio_os_folder }}\amd64</Path>
+        </PathAndCredentials>
+{% endfor %}
+{% endfor %}
+      </DriverPaths>
+    </component>
+
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <DiskConfiguration>
+        <Disk wcm:action="add">
+          <DiskID>0</DiskID>
+          <WillWipeDisk>true</WillWipeDisk>
+          <CreatePartitions>
+            <CreatePartition wcm:action="add">
+              <Order>1</Order>
+              <Type>EFI</Type>
+              <Size>100</Size>
+            </CreatePartition>
+            <CreatePartition wcm:action="add">
+              <Order>2</Order>
+              <Type>MSR</Type>
+              <Size>16</Size>
+            </CreatePartition>
+            <CreatePartition wcm:action="add">
+              <Order>3</Order>
+              <Type>Primary</Type>
+              <Extend>true</Extend>
+            </CreatePartition>
+          </CreatePartitions>
+          <ModifyPartitions>
+            <ModifyPartition wcm:action="add">
+              <Order>1</Order>
+              <PartitionID>1</PartitionID>
+              <Format>FAT32</Format>
+              <Label>System</Label>
+            </ModifyPartition>
+            <ModifyPartition wcm:action="add">
+              <Order>2</Order>
+              <PartitionID>3</PartitionID>
+              <Format>NTFS</Format>
+              <Label>Windows</Label>
+            </ModifyPartition>
+          </ModifyPartitions>
+        </Disk>
+      </DiskConfiguration>
+
+      <ImageInstall>
+        <OSImage>
+          <InstallFrom>
+            <MetaData wcm:action="add">
+              <Key>/IMAGE/INDEX</Key>
+              <Value>1</Value>
+            </MetaData>
+          </InstallFrom>
+          <InstallTo>
+            <DiskID>0</DiskID>
+            <PartitionID>3</PartitionID>
+          </InstallTo>
+        </OSImage>
+      </ImageInstall>
+
+      <UserData>
+        <AcceptEula>true</AcceptEula>
+{% if win11_business_template_autounattend_product_key | length > 0 %}
+        <ProductKey>
+          <Key>{{ win11_business_template_autounattend_product_key }}</Key>
+        </ProductKey>
+{% endif %}
+      </UserData>
+    </component>
+  </settings>
+
+  <settings pass="specialize">
+    <!-- Automatic BitLocker device encryption blocks sysprep; keep it off on the template. -->
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Prevent automatic BitLocker device encryption</Description>
+          <Path>reg.exe add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
+
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <InputLocale>{{ win11_business_template_autounattend_language }}</InputLocale>
+      <SystemLocale>{{ win11_business_template_autounattend_language }}</SystemLocale>
+      <UILanguage>{{ win11_business_template_autounattend_language }}</UILanguage>
+      <UserLocale>{{ win11_business_template_autounattend_language }}</UserLocale>
+    </component>
+
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <TimeZone>{{ win11_business_template_autounattend_timezone }}</TimeZone>
+      <RegisteredOrganization>Business</RegisteredOrganization>
+      <RegisteredOwner>IT</RegisteredOwner>
+      <ComputerName>{{ win11_business_template_autounattend_computer_name }}</ComputerName>
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <ProtectYourPC>3</ProtectYourPC>
+        <SkipMachineOOBE>true</SkipMachineOOBE>
+        <SkipUserOOBE>true</SkipUserOOBE>
+      </OOBE>
+      <UserAccounts>
+        <AdministratorPassword>
+          <Value>{{ win11_business_template_autounattend_admin_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </AdministratorPassword>
+        <!-- Ansible service account: same user and password as the Ubuntu image. -->
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>{{ win11_business_template_ansible_user | e }}</Name>
+            <DisplayName>Ansible user</DisplayName>
+            <Description>Ansible service account</Description>
+            <Group>Administrators</Group>
+            <Password>
+              <Value>{{ win11_business_template_ansible_password | e }}</Value>
+              <PlainText>true</PlainText>
+            </Password>
+          </LocalAccount>
+        </LocalAccounts>
+      </UserAccounts>
+
+      <!-- Sign in once as the Ansible service account so FirstLogonCommands run. -->
+      <AutoLogon>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>{{ win11_business_template_ansible_user | e }}</Username>
+        <Password>
+          <Value>{{ win11_business_template_ansible_password | e }}</Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </AutoLogon>
+
+      <!-- firstlogon.ps1 is on the autounattend ISO; its drive letter isn't fixed. -->
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Install VirtIO drivers and guest agent, enable remote management</Description>
+          <CommandLine>cmd.exe /c for %d in (D E F G H I) do @if exist %d:\firstlogon.ps1 powershell.exe -NoProfile -ExecutionPolicy Bypass -File %d:\firstlogon.ps1</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
+    </component>
+  </settings>
+</unattend>

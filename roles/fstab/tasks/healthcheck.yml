@@ -1,0 +1,52 @@
+---
+- name: Install mount health check
+  when:
+    - fstab_healthcheck_enabled | bool
+    - fstab_healthcheck_mounts | length > 0
+  block:
+    - name: Install health check script
+      ansible.builtin.template:
+        src: fstab-healthcheck.sh.j2
+        dest: "{{ fstab_healthcheck_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install health check service and timer units
+      ansible.builtin.template:
+        src: "fstab-healthcheck.{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ fstab_healthcheck_unit }}.{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - service
+        - timer
+      register: fstab_healthcheck_units
+
+    - name: Enable and start health check timer
+      ansible.builtin.systemd:
+        name: "{{ fstab_healthcheck_unit }}.timer"
+        enabled: true
+        state: started
+        daemon_reload: "{{ fstab_healthcheck_units is changed }}"
+
+- name: Remove mount health check
+  when: not (fstab_healthcheck_enabled | bool) or fstab_healthcheck_mounts | length == 0
+  block:
+    - name: Stop and disable health check timer
+      ansible.builtin.systemd:
+        name: "{{ fstab_healthcheck_unit }}.timer"
+        enabled: false
+        state: stopped
+      failed_when: false
+
+    - name: Remove health check files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ fstab_healthcheck_script }}"
+        - "/etc/systemd/system/{{ fstab_healthcheck_unit }}.service"
+        - "/etc/systemd/system/{{ fstab_healthcheck_unit }}.timer"
+      notify: Reload systemd

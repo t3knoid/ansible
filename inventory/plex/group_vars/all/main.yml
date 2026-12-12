@@ -5,11 +5,6 @@ python3_venv_folder: "/opt/python_{{ python3_version }}"
 ansible_python_interpreter: "{{ python3_venv_folder }}/bin/python3"
 
 fstab_mounts:
-  - device: "192.168.2.240:/volume1/Photos"
-    mount_point: "/nfs/photos"
-    fstype: "nfs"
-    opts: "rw,relatime,hard,rsize=1048576,wsize=1048576,proto=tcp,timeo=600,retrans=2,sec=sys"
-    boot: true
   - device: "192.168.2.250:/mnt/Data/music"
     mount_point: "/nfs/music"
     fstype: "nfs"

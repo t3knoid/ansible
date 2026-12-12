@@ -8,3 +8,4 @@ proxmoxer==2.2.0
 jmespath==1.0.1
 passlib==1.7.4
 psycopg2-binary==2.9.11
+pypsrp<=1.0.0 # Windows hosts over WinRM (psrp connection plugin)

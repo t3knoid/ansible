@@ -1,0 +1,15 @@
+---
+
+# Purpose: Creates a Windows 11 Business VM template on the specified Proxmox node:
+# unattended install, VirtIO drivers, WinRM, sysprep, then conversion to a template.
+
+- name: Create a Windows 11 Business Template
+  hosts: win11
+  gather_facts: false
+  become: true
+  roles:
+    - global
+    - role: win11_business
+      delegate_to: "{{ template['win_11_business'].proxmox_node }}"
+      vars:
+        ansible_python_interpreter: /usr/bin/python3

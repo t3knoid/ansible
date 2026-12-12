@@ -1,0 +1,104 @@
+---
+win11_business_template_os: "win_11_business"
+win11_business_template: "{{ template[win11_business_template_os] }}"
+win11_business_template_name: "{{ win11_business_template.name }}"
+win11_business_template_vmid: "{{ win11_business_template.vmid }}"
+win11_business_template_memory_mb: "{{ win11_business_template.memory_mb }}"
+win11_business_template_cores: "{{ win11_business_template.cores | default(2, true) }}"
+win11_business_template_sockets: "{{ win11_business_template.sockets | default(1, true) }}"
+win11_business_template_disk_size_gb: "{{ win11_business_template.disk_size_gb }}"
+win11_business_template_storage: "{{ win11_business_template.storage }}"
+# Proxmox storage holding the Windows, VirtIO and autounattend ISOs (needs the "iso" content type).
+win11_business_template_iso_storage: "{{ win11_business_template.iso_storage | default('local', true) }}"
+win11_business_template_network_device: "{{ win11_business_template.network_device }}"
+win11_business_template_scsi_controller_model: "{{ win11_business_template.scsi_controller_model }}"
+win11_business_template_cpu_type: "{{ win11_business_template.cpu_type }}"
+win11_business_template_agent_enabled: "{{ win11_business_template.agent_enabled | default(true, true) }}"
+win11_business_template_proxmox_node: "{{ win11_business_template.proxmox_node }}"
+win11_business_template_ostype: "{{ win11_business_template.ostype | default('win11', true) }}"
+# q35 is required for the TPM and recommended for Windows 11 guests.
+win11_business_template_machine_type: "{{ win11_business_template.machine_type | default('q35', true) }}"
+win11_business_template_iso_file: "{{ global_os[win11_business_template_os].iso }}"
+# VirtIO driver ISO (from https://fedorapeople.org/groups/virt/virtio-win/) on
+# win11_business_template_iso_storage. Required: Windows Setup needs vioscsi to see the
+# virtio-scsi disk.
+win11_business_template_virtio_iso_file: "{{ win11_business_template.virtio_iso | default('') }}"
+# Drivers loaded from the VirtIO ISO during Windows Setup, and added to the installed OS.
+win11_business_template_virtio_drivers:
+  - vioscsi
+  - NetKVM
+# Folder name for the Windows release in the VirtIO ISO (<driver>\<folder>\amd64).
+win11_business_template_virtio_os_folder: w11
+# Windows PE gives CD drives letters in an order we can't control, so every candidate
+# letter is listed. Setup skips paths that don't exist.
+win11_business_template_virtio_drive_letters: [D, E, F, G]
+
+win11_business_template_use_autounattend: true
+win11_business_template_autounattend_template: autounattend.xml.j2
+# Local Ansible service account, the same user and password as the Ubuntu image
+# (global_vm_template_user / global_vm_template_user_password in the global vault).
+# Shared for convenience and simplicity.
+win11_business_template_ansible_user: "{{ global_vm_template_user }}"
+win11_business_template_ansible_password: "{{ global_vm_template_user_password }}"
+# Password for the built-in Administrator account, which stays disabled on Windows 11.
+win11_business_template_autounattend_admin_password: "{{ win11_business_template_ansible_password }}"
+win11_business_template_autounattend_product_key: ""
+# Windows computer name of the template VM (15 characters at most): the inventory host,
+# which matches global_hosts. The Proxmox VM name (win11_business_template_name) can be longer.
+# Clones get a random name from the sysprep answer file until provisioning sets theirs.
+win11_business_template_autounattend_computer_name: "{{ inventory_hostname }}"
+# Windows time zone ID (for example "Eastern Standard Time"), not an IANA name. Comes from
+# global_windows_timezone (global_timezone mapped through global_windows_timezones);
+# set it directly to use a zone that isn't in the map.
+win11_business_template_autounattend_timezone: "{{ global_windows_timezone | default('') }}"
+win11_business_template_autounattend_language: en-US
+win11_business_template_autounattend_iso_storage: "{{ win11_business_template_iso_storage }}"
+win11_business_template_autounattend_iso_dir: /var/lib/vz/template/iso
+win11_business_template_autounattend_iso_name: "autounattend-win11-{{ win11_business_template_vmid }}.iso"
+win11_business_template_autounattend_xml_path: "/var/lib/vz/snippets/autounattend-{{ win11_business_template_vmid }}.xml"
+# Script run once at first logon (auto-logon as the Ansible service account), from the autounattend ISO.
+win11_business_template_firstlogon_template: firstlogon.ps1.j2
+win11_business_template_firstlogon_script_path: "/var/lib/vz/snippets/firstlogon-{{ win11_business_template_vmid }}.ps1"
+# Answer file for the clones, used by sysprep /unattend. Holds no passwords.
+win11_business_template_sysprep_unattend_template: sysprep-unattend.xml.j2
+win11_business_template_sysprep_unattend_path: "/var/lib/vz/snippets/sysprep-unattend-{{ win11_business_template_vmid }}.xml"
+# Run sysprep /generalize /oobe /shutdown at the end of the first logon script. When false,
+# run it by hand (see win11_business_template_pause_for_install).
+win11_business_template_sysprep: true
+win11_business_template_install_virtio_drivers: true
+win11_business_template_install_guest_agent: true
+# Remote management. WinRM is the default transport (see docs/contrib/
+# windows-provisioning-and-deployment-architecture.md); Ansible connects with psrp.
+win11_business_template_enable_winrm: true
+# Add an HTTPS listener on 5986 with a self-signed certificate and open it in the firewall.
+win11_business_template_winrm_https: true
+win11_business_template_winrm_https_port: 5986
+win11_business_template_winrm_cert_validity_years: 5
+# OpenSSH Server is optional; it's a Feature on Demand and needs internet access during the build.
+win11_business_template_enable_openssh: false
+win11_business_template_install_iso_tools: true
+
+win11_business_template_bios: "{{ win11_business_template_enable_uefi | ternary('ovmf', 'seabios') }}"
+win11_business_template_enable_uefi: true
+win11_business_template_efidisk_storage: "{{ win11_business_template_storage }}"
+win11_business_template_efidisk_size_gb: 1
+win11_business_template_efidisk_type: 4m
+win11_business_template_uefi_enrolled_keys: true
+
+win11_business_template_enable_tpm: true
+win11_business_template_tpm_storage: "{{ win11_business_template_storage }}"
+win11_business_template_tpm_version: v2.0
+win11_business_template_tpm_size_gb: 1
+
+win11_business_template_boot_order: "ide2;scsi0"
+win11_business_template_start_vm: true
+win11_business_template_pause_for_install: false
+win11_business_template_remove_existing: false
+win11_business_template_set_template: true
+# Delete the autounattend ISO, XML and scripts (they hold passwords) once the install is
+# finished: after the VM stops (sysprep shuts it down), before template conversion.
+win11_business_template_cleanup_autounattend: true
+# How long to wait for Windows Setup, the first logon script and sysprep to finish and
+# power off the VM: 240 x 15 seconds = 1 hour.
+win11_business_template_shutdown_wait_retries: 240
+win11_business_template_shutdown_wait_delay: 15

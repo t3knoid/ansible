@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Remount missing or stale fstab mounts
+Wants=network-online.target
+After=network-online.target remote-fs.target
+
+[Service]
+Type=oneshot
+ExecStart={{ fstab_healthcheck_script }}
+# Bound the whole run so a pathological mount cannot wedge the unit.
+TimeoutStartSec={{ (fstab_healthcheck_mounts | length) * ((fstab_healthcheck_stat_timeout | int) * 2 + 60) }}
