@@ -89,8 +89,8 @@ _No group variables defined._
 - `baremetal`
 
 ### `rproxy`
-- `rproxy_primary`
 - `rproxy_main`
+- `rproxy_primary`
 - `rproxy_secondary`
 
 ### `cname`

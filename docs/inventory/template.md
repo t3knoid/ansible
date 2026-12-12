@@ -8,8 +8,12 @@ _Inventory for `template` hosts_
 ### `ubuntu24`
 - `ubu24-template`
 
+### `win11`
+- `w11b-template`
+
 ### `removable`
 - `ubu24-template`
+- `w11b-template`
 
 ## ⚙️ Group Variables
 _No group variables defined._
