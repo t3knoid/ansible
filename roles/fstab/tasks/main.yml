@@ -93,6 +93,18 @@
       {%- endfor -%}
       {{ out }}
 
+- name: Install filesystem client packages
+  ansible.builtin.apt:
+    name: "{{ fstab_client_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  vars:
+    fstab_client_packages: >-
+      {{ fstab_mounts | map(attribute='fstype', default='ext4') | unique
+         | map('extract', fstab_fstype_packages) | select('defined') | flatten | unique }}
+  when: fstab_client_packages | length > 0
+
 - name: Add mount entries to /etc/fstab
   ansible.posix.mount:
     path: "{{ item.mount_point }}"

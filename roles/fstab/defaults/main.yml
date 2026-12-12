@@ -25,6 +25,14 @@ fstab_network_fstypes:
   - fuse.sshfs
   - davfs
 
+# Client packages installed for each filesystem type in use. Only the
+# packages for fstypes that appear in fstab_mounts are installed.
+fstab_fstype_packages:
+  nfs: [nfs-common]
+  nfs4: [nfs-common]
+  cifs: [cifs-utils]
+  smb3: [cifs-utils]
+
 # Options added to network mounts, unless the mount's opts already set the same
 # option (matched on the part before "=", so an explicit
 # x-systemd.mount-timeout=60 wins over the default here).

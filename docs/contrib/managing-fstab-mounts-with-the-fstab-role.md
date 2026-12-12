@@ -20,9 +20,10 @@ Each run does the following, in order:
 1. **Remove mounts that were deleted from `fstab_mounts`.** The role reads a marker file on the host that lists the mount points from the last run. Any listed path that is no longer in `fstab_mounts` is unmounted and removed. See [Removing a mount](#-removing-a-mount).
 2. **Create missing mount point directories.** It only creates directories for paths that are not mounted, so it never changes the owner or mode of a mounted share's root.
 3. **Build the effective options.** Network mounts get `fstab_network_opts` added to their own `opts`.
-4. **Write and mount the entries.** Every entry is written to `/etc/fstab` with `ansible.posix.mount`, the marker file is rewritten with the current mount points, and the entries are mounted. When `/etc/fstab` changes, systemd is reloaded so its mount units match the new options.
-5. **Enable the network wait-online service.** This only happens when at least one network mount is defined.
-6. **Install or remove the health check.** It is installed when it is enabled and at least one mount qualifies. Otherwise any existing copy is removed.
+4. **Install client packages.** For each filesystem type in `fstab_mounts`, the matching packages from `fstab_fstype_packages` are installed, for example `nfs-common` for NFS.
+5. **Write and mount the entries.** Every entry is written to `/etc/fstab` with `ansible.posix.mount`, the marker file is rewritten with the current mount points, and the entries are mounted. When `/etc/fstab` changes, systemd is reloaded so its mount units match the new options.
+6. **Enable the network wait-online service.** This only happens when at least one network mount is defined.
+7. **Install or remove the health check.** It is installed when it is enabled and at least one mount qualifies. Otherwise any existing copy is removed.
 
 | File                                                                                         | Contents                                                |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -102,6 +103,7 @@ All variables are declared in [`roles/fstab/defaults/main.yml`](../../roles/fsta
 | -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `fstab_mounts`                   | `[]`                                            | Mounts to manage. See [Mount fields](#2-mount-fields).                                      |
 | `fstab_managed_marker`           | `/etc/fstab.ansible-managed.json`               | Marker file on the host that lists the mount points the role managed on its last run.       |
+| `fstab_fstype_packages`         | `nfs`/`nfs4`: `nfs-common`; `cifs`/`smb3`: `cifs-utils` | Client packages to install per filesystem type. Types not listed install nothing. |
 | `fstab_network_fstypes`          | `nfs`, `nfs4`, `cifs`, `smb3`, `glusterfs`, `fuse.sshfs`, `davfs` | Filesystem types that get `fstab_network_opts`.                               |
 | `fstab_network_opts`             | `_netdev`, `nofail`, `x-systemd.mount-timeout=30` | Options added to network mounts.                                                          |
 | `fstab_enable_wait_online`       | `true`                                          | Enable the wait-online service of the host's active network stack when network mounts exist. |
