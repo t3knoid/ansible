@@ -170,6 +170,7 @@
 | [`tautulli/deploy_tautulli.yml`](../docs/playbooks/deploy_tautulli.md) | Deploys Tautulli media tracking service with necessary configurations and NFS mounts. |
 | [`tautulli/restore_db.yml`](../docs/playbooks/restore_db.md) | Restore Tautulli PostgreSQL database from backup. |
 | [`template/create_ubuntu_24_04_server_template.yml`](../docs/playbooks/create_ubuntu_24_04_server_template.md) | Creates an Ubuntu 24.04 Server VM template using cloud-init on the specified Proxmox node. |
+| [`template/create_win11_business_template.yml`](../docs/playbooks/create_win11_business_template.md) | Creates a Windows 11 Business VM template on the specified Proxmox node: unattended install, VirtIO drivers, WinRM, sysprep, then conversion to a template. |
 | [`terraform/deploy_terraform.yml`](../docs/playbooks/deploy_terraform.md) | Installs Terraform |
 | [`tplink/deploy_omada_controller.yml`](../docs/playbooks/deploy_omada_controller.md) | Installs and configures Tp-Link Omada Controller |
 | [`truenas/deploy_truenas_apps.yml`](../docs/playbooks/deploy_truenas_apps.md) | Plan or deploy generic catalog and custom TrueNAS applications through middleware. Usage: ansible-playbook -i inventory/truenas/inventory.ini playbooks/truenas/deploy_truenas_apps.yml --limit truenas-01 |
