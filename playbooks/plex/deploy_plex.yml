@@ -8,7 +8,7 @@
   roles:
     - global
     - ad
-    - autofs
+    - fstab
     - python3
     - users
     - ansible_node
