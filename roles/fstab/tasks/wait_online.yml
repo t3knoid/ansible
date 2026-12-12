@@ -1,0 +1,24 @@
+---
+# _netdev orders mounts after network-online.target, but that target is
+# reached immediately unless the network stack's wait-online service is
+# enabled. Enable whichever one belongs to the running stack.
+- name: Gather service facts
+  ansible.builtin.service_facts:
+
+- name: Enable systemd-networkd-wait-online
+  ansible.builtin.systemd:
+    name: systemd-networkd-wait-online.service
+    enabled: true
+  when:
+    - "'systemd-networkd.service' in ansible_facts.services"
+    - ansible_facts.services['systemd-networkd.service'].state == 'running'
+    - "'systemd-networkd-wait-online.service' in ansible_facts.services"
+
+- name: Enable NetworkManager-wait-online
+  ansible.builtin.systemd:
+    name: NetworkManager-wait-online.service
+    enabled: true
+  when:
+    - "'NetworkManager.service' in ansible_facts.services"
+    - ansible_facts.services['NetworkManager.service'].state == 'running'
+    - "'NetworkManager-wait-online.service' in ansible_facts.services"

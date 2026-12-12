@@ -1,0 +1,59 @@
+#!/bin/bash
+# {{ ansible_managed }}
+#
+# Checks the mounts managed by the fstab role and remounts any that are
+# missing (e.g. failed at boot) or stale (stat hangs or fails with ESTALE).
+# Exits non-zero if any mount could not be recovered, so the failure shows in
+# `systemctl --failed` and the journal.
+
+set -u
+
+STAT_TIMEOUT={{ fstab_healthcheck_stat_timeout | int }}
+MOUNTS=(
+{% for m in fstab_healthcheck_mounts %}
+  {{ m.mount_point | quote }}
+{% endfor %}
+)
+
+exec 9>/run/fstab-healthcheck.lock
+if ! flock -n 9; then
+  echo "another health check is running, skipping"
+  exit 0
+fi
+
+# Read /proc/self/mounts rather than calling mountpoint(1): mountpoint stats
+# the path, which blocks on a hung hard NFS mount.
+# /proc/self/mounts escapes spaces in paths as \040.
+is_mounted() {
+  # Pass via the environment: awk -v would turn \040 back into a space.
+  MP="${1// /\\040}" awk '$2 == ENVIRON["MP"] { found = 1 } END { exit !found }' /proc/self/mounts
+}
+
+# SIGKILL because a stat stuck on a hard NFS mount ignores SIGTERM.
+is_responsive() {
+  timeout -s KILL "$STAT_TIMEOUT" stat -t -- "$1" >/dev/null 2>&1
+}
+
+do_mount() {
+  local mp="$1"
+  if mount -- "$mp" && is_mounted "$mp" && is_responsive "$mp"; then
+    echo "$mp: mounted"
+    return 0
+  fi
+  echo "$mp: mount failed" >&2
+  return 1
+}
+
+rc=0
+for mp in "${MOUNTS[@]}"; do
+  if ! is_mounted "$mp"; then
+    echo "$mp: not mounted, mounting"
+    do_mount "$mp" || rc=1
+  elif ! is_responsive "$mp"; then
+    echo "$mp: stale or unresponsive, remounting"
+    umount -f -l -- "$mp" || true
+    do_mount "$mp" || rc=1
+  fi
+done
+
+exit "$rc"

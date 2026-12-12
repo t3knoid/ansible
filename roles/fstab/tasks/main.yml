@@ -3,45 +3,37 @@
   ansible.builtin.set_fact:
     fstab_mounts: "{{ fstab_mounts | default([]) }}"
 
+# The marker file on the host records the mount points this role managed on
+# its last run, so a mount deleted from fstab_mounts can be removed later. A
+# missing marker (first run) means nothing is removed.
+- name: Read managed mounts marker
+  ansible.builtin.slurp:
+    src: "{{ fstab_managed_marker }}"
+  register: fstab_marker
+  failed_when: false
+  check_mode: false
+
 - name: Calculate mounts to remove
   ansible.builtin.set_fact:
-    fstab_mounts_to_remove: "{{ fstab_mounts_managed | default([]) | difference(fstab_mounts | map(attribute='mount_point') | list) }}"
+    fstab_mounts_to_remove: >-
+      {{ (((fstab_marker.content | b64decode | from_json).mount_points | default([]))
+           if fstab_marker.content is defined else [])
+         | difference(fstab_mounts | map(attribute='mount_point') | list) }}
 
-- name: Store currently defined mount points for future reference
-  ansible.builtin.set_fact:
-    fstab_mounts_managed: "{{ fstab_mounts | map(attribute='mount_point') | list }}"
-
-- name: Check if filesystems are mounted
-  ansible.builtin.command:
-    cmd: "mountpoint -q {{ item }}"
-  loop: "{{ fstab_mounts_to_remove }}"
-  when: fstab_mounts_to_remove | length > 0
-  register: fstab_mountpoint_check
-  changed_when: false
-  failed_when: false
-
+# Unmount first so an entry already missing from /etc/fstab is still
+# unmounted. state: absent then removes the entry and the mount point with
+# rmdir, which fails rather than deleting a directory that still has files.
 - name: Unmount filesystems that are no longer defined
   ansible.posix.mount:
-    path: "{{ item.item }}"
+    path: "{{ item }}"
     state: unmounted
-  loop: "{{ fstab_mountpoint_check.results }}"
-  when: item.rc == 0 # Only unmount if mountpoint_check succeeded (is mounted)
-  register: fstab_unmount_result
-  failed_when: fstab_unmount_result.rc is defined and fstab_unmount_result.rc != 0 and "not mounted" not in fstab_unmount_result.msg | default("")
+  loop: "{{ fstab_mounts_to_remove }}"
 
-- name: Remove mount entries from /etc/fstab that are no longer defined
+- name: Remove mount entries and mount points that are no longer defined
   ansible.posix.mount:
     path: "{{ item }}"
     state: absent
   loop: "{{ fstab_mounts_to_remove }}"
-  when: fstab_mounts_to_remove | length > 0
-
-- name: Remove mount directories that are no longer defined
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop: "{{ fstab_mounts_to_remove }}"
-  when: fstab_mounts_to_remove | length > 0
 
 - name: Check which mount points are already mounted
   ansible.builtin.command:
@@ -70,26 +62,75 @@
     label: "{{ item.item.mount_point }}"
   when: item.rc != 0
 
+# Add fstab_network_opts to network mounts, skipping any option whose key the
+# mount's own opts already set.
+- name: Build effective mount options
+  ansible.builtin.set_fact:
+    fstab_mounts_effective: >-
+      {%- set out = [] -%}
+      {%- for m in fstab_mounts -%}
+        {%- set opts = (m.opts | default('defaults')).split(',') -%}
+        {%- if (m.fstype | default('ext4')) in fstab_network_fstypes and (m.harden | default(true) | bool) -%}
+          {%- set keys = opts | map('regex_replace', '=.*$', '') | list -%}
+          {%- for o in fstab_network_opts if (o | regex_replace('=.*$', '')) not in keys -%}
+            {%- set _ = opts.append(o) -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- set _ = out.append(m | combine({'opts': opts | join(',')})) -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Select mounts covered by the health check
+  ansible.builtin.set_fact:
+    fstab_has_network_mounts: >-
+      {{ fstab_mounts_effective | selectattr('fstype', 'defined')
+         | selectattr('fstype', 'in', fstab_network_fstypes) | list | length > 0 }}
+    fstab_healthcheck_mounts: >-
+      {%- set out = [] -%}
+      {%- for m in fstab_mounts_effective
+            if (m.boot | default(true) | bool) and (m.health_check | default(true) | bool) -%}
+        {%- set _ = out.append(m) -%}
+      {%- endfor -%}
+      {{ out }}
+
 - name: Add mount entries to /etc/fstab
   ansible.posix.mount:
     path: "{{ item.mount_point }}"
     src: "{{ item.device }}"
     fstype: "{{ item.fstype | default('ext4') }}"
-    opts: "{{ item.opts | default('defaults') }}"
+    opts: "{{ item.opts }}"
     state: present
     boot: "{{ item.boot | default(true) }}"
-  loop: "{{ fstab_mounts }}"
-  when: fstab_mounts is defined and fstab_mounts | length > 0
-  register: fstab_mount_result
+  loop: "{{ fstab_mounts_effective }}"
+  loop_control:
+    label: "{{ item.mount_point }}"
+  notify: Reload systemd
+
+- name: Record managed mount points in marker file
+  ansible.builtin.copy:
+    dest: "{{ fstab_managed_marker }}"
+    content: "{{ {'mount_points': fstab_mounts | map(attribute='mount_point') | list} | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Ensure mount entries are presently mounted
   ansible.posix.mount:
     path: "{{ item.mount_point }}"
     src: "{{ item.device }}"
     fstype: "{{ item.fstype | default('ext4') }}"
-    opts: "{{ item.opts | default('defaults') }}"
+    opts: "{{ item.opts }}"
     state: mounted
     boot: "{{ item.boot | default(true) }}"
-  loop: "{{ fstab_mounts }}"
-  when: fstab_mounts is defined and fstab_mounts | length > 0
-  register: fstab_mount_result
+  loop: "{{ fstab_mounts_effective }}"
+  loop_control:
+    label: "{{ item.mount_point }}"
+
+- name: Configure network wait-online service
+  ansible.builtin.include_tasks: wait_online.yml
+  when:
+    - fstab_enable_wait_online | bool
+    - fstab_has_network_mounts | bool
+
+- name: Configure mount health check
+  ansible.builtin.include_tasks: healthcheck.yml

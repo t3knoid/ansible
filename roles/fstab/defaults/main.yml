@@ -1,0 +1,53 @@
+---
+# List of mounts to manage. Each item:
+#   device:       source (e.g. "nas:/export" or "UUID=...")
+#   mount_point:  where to mount it
+#   fstype:       defaults to ext4
+#   opts:         defaults to "defaults"
+#   boot:         defaults to true (false writes noauto)
+#   harden:       defaults to true; set false to skip fstab_network_opts for this mount
+#   health_check: defaults to true; set false to leave this mount out of the health check
+fstab_mounts: []
+
+# JSON file on the host listing the mount points the role managed on its last
+# run. A mount point listed here but no longer in fstab_mounts is unmounted,
+# removed from /etc/fstab and its (empty) directory deleted.
+fstab_managed_marker: /etc/fstab.ansible-managed.json
+
+# Filesystem types treated as network mounts. These get fstab_network_opts
+# added to their options.
+fstab_network_fstypes:
+  - nfs
+  - nfs4
+  - cifs
+  - smb3
+  - glusterfs
+  - fuse.sshfs
+  - davfs
+
+# Options added to network mounts, unless the mount's opts already set the same
+# option (matched on the part before "=", so an explicit
+# x-systemd.mount-timeout=60 wins over the default here).
+#   _netdev                     order the mount after (and pull in) network-online.target
+#   nofail                      a failed mount does not drop boot into emergency mode;
+#                               the health check retries it
+#   x-systemd.mount-timeout=30  give up on a hung mount attempt instead of blocking boot
+fstab_network_opts:
+  - _netdev
+  - nofail
+  - x-systemd.mount-timeout=30
+
+# network-online.target only waits for anything when a *-wait-online service
+# is enabled. Enable the one belonging to the active network stack when
+# network mounts are present.
+fstab_enable_wait_online: true
+
+# Health check: a systemd timer that remounts managed mounts that are missing
+# (e.g. failed at boot) or stale (stat hangs or returns ESTALE).
+fstab_healthcheck_enabled: true
+fstab_healthcheck_boot_delay: 60s
+fstab_healthcheck_interval: 2min
+# Seconds a stat on the mount point may take before it counts as stale.
+fstab_healthcheck_stat_timeout: 10
+fstab_healthcheck_script: /usr/local/sbin/fstab-healthcheck
+fstab_healthcheck_unit: fstab-healthcheck

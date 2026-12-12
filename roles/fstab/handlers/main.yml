@@ -1,0 +1,6 @@
+---
+# systemd-fstab-generator turns /etc/fstab into mount units; reload so option
+# changes (_netdev, x-systemd.*) apply at the next boot.
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
