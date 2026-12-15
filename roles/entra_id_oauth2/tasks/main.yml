@@ -21,11 +21,16 @@
 # task reports az's own error text instead, with the secret masked.
 - name: Login with service principal
   no_log: true
-  ansible.builtin.command: >
-    az login --service-principal
-    --username {{ global_azure_sp_client_id }}
-    --password {{ global_azure_sp_secret }}
-    --tenant {{ global_azure_tenant }}
+  # argv + "--password=" form: Azure secrets can start with "-", which argparse
+  # would otherwise read as a new flag ("expected one argument").
+  ansible.builtin.command:
+    argv:
+      - az
+      - login
+      - --service-principal
+      - --username={{ global_azure_sp_client_id }}
+      - --password={{ global_azure_sp_secret }}
+      - --tenant={{ global_azure_tenant }}
   register: entra_id_oauth2_login
   delegate_to: localhost
   changed_when: false
