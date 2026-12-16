@@ -69,7 +69,6 @@ global_hosts:
   rproxy-1: { ip: 192.168.20.211, network: lan20 }
   rproxy-2: { ip: 192.168.20.212, network: lan20 }
   plex-0: { ip: 192.168.2.220, network: lan2 }
-  synology-0: { ip: 192.168.2.240, network: lan2 }
   truenas-01: { ip: 192.168.2.250, network: lan2 }
   ad0: { ip: 192.168.20.251, network: lan20 }
   dns-0: { ip: 192.168.20.252, network: lan20 }
