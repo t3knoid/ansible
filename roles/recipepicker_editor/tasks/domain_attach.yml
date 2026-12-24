@@ -1,0 +1,99 @@
+---
+# Attaches the custom domain to the Static Web App and waits until Azure reports it Ready, as
+# infra/prime.sh does after the deploy. Runs once the site exists. Sets
+# recipepicker_editor_domain_ready, which makes the domain the editor's address (vars/main.yml).
+# A domain that isn't ready in time leaves the default address in use, with a warning.
+
+- name: Check the DNS record now the Static Web App exists
+  ansible.builtin.include_tasks: domain_check.yml
+  vars:
+    recipepicker_editor_cname_target: "{{ recipepicker_editor_hostname }}"
+  # Checked before the deploy, unless this run created the app.
+  when:
+    - recipepicker_editor_domain_status != 'Ready'
+    - recipepicker_editor_dns_rc is not defined
+
+- name: Report that the default address stays in use
+  ansible.builtin.debug:
+    msg: "Using https://{{ recipepicker_editor_hostname }} until then: add the record and run this again."
+  when:
+    - recipepicker_editor_domain_status != 'Ready'
+    - recipepicker_editor_dns_rc | default(0) | int == 1
+
+- name: Report the domain that would be attached
+  ansible.builtin.debug:
+    msg: >-
+      Would attach {{ recipepicker_editor_domain }} to {{ recipepicker_editor_app_name }}, wait until it's
+      ready, and use https://{{ recipepicker_editor_domain }} as the editor's address.
+  when:
+    - ansible_check_mode
+    - recipepicker_editor_domain_status != 'Ready'
+    - recipepicker_editor_dns_rc | default(0) | int != 1
+
+- name: Attach and wait for the custom domain
+  when:
+    - not ansible_check_mode
+    - recipepicker_editor_domain_status != 'Ready'
+    - recipepicker_editor_dns_rc | default(0) | int != 1
+  block:
+    # Azure validates the record and issues a certificate: a few minutes, up to an hour.
+    - name: Attach {{ recipepicker_editor_domain }}
+      ansible.builtin.command:
+        argv:
+          - az
+          - staticwebapp
+          - hostname
+          - set
+          - --name={{ recipepicker_editor_app_name }}
+          - --resource-group={{ recipepicker_editor_resource_group }}
+          - --hostname={{ recipepicker_editor_domain }}
+          - --no-wait
+          - -o
+          - none
+      changed_when: true
+      when: recipepicker_editor_domain_status in ['', 'Failed']
+
+    - name: Wait until the custom domain is ready
+      ansible.builtin.command:
+        argv:
+          - az
+          - staticwebapp
+          - hostname
+          - show
+          - --name={{ recipepicker_editor_app_name }}
+          - --resource-group={{ recipepicker_editor_resource_group }}
+          - --hostname={{ recipepicker_editor_domain }}
+          - --query=status
+          - -o
+          - tsv
+      register: recipepicker_editor_domain_wait
+      changed_when: false
+      failed_when: false
+      until: recipepicker_editor_domain_wait.stdout | default('') | trim in ['Ready', 'Failed']
+      retries: "{{ recipepicker_editor_domain_retries }}"
+      delay: "{{ recipepicker_editor_domain_delay }}"
+
+    - name: Record the custom domain's status
+      ansible.builtin.set_fact:
+        recipepicker_editor_domain_status: "{{ recipepicker_editor_domain_wait.stdout | default('') | trim }}"
+
+    - name: Warn that the custom domain isn't ready
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: {% if recipepicker_editor_domain_status == 'Failed' %}Azure couldn't validate
+          {{ recipepicker_editor_domain }}. Check the DNS record, then run this again.{% else %}{{ recipepicker_editor_domain }}
+          is still {{ recipepicker_editor_domain_status or 'pending' }} after
+          {{ (recipepicker_editor_domain_retries | int * recipepicker_editor_domain_delay | int / 60) | round | int }} minutes:
+          run this again later to switch.{% endif %}
+          Using https://{{ recipepicker_editor_hostname }} for now.
+      when: recipepicker_editor_domain_status != 'Ready'
+
+- name: Use the custom domain as the editor's address
+  ansible.builtin.set_fact:
+    recipepicker_editor_domain_ready: true
+  when: recipepicker_editor_domain_status == 'Ready'
+
+- name: Report the editor's address
+  ansible.builtin.debug:
+    msg: "The editor is at https://{{ recipepicker_editor_domain }}"
+  when: recipepicker_editor_domain_status == 'Ready'

@@ -1,0 +1,81 @@
+---
+# vars file for recipepicker_editor
+
+# Regions that offer Static Web Apps; must match the @allowed list in infra/main.bicep.
+recipepicker_editor_regions: [centralus, eastus2, westus2, westeurope, eastasia]
+
+# The sign-in providers, lower case, empty entries dropped; github when none is given.
+recipepicker_editor_providers: >-
+  {{ (recipepicker_editor_auth_providers | lower).split(',') | map('trim') | reject('equalto', '') | list
+     or ['github'] }}
+# The first provider as az staticwebapp users names it.
+recipepicker_editor_provider_name: >-
+  {{ {'github': 'GitHub', 'aad': 'AAD'}[recipepicker_editor_providers | first] | default('') }}
+
+# The custom domain, lower case, without https://, a path or a final dot.
+recipepicker_editor_domain: >-
+  {{ recipepicker_editor_custom_domain | lower | regex_replace('^https?://', '')
+     | regex_replace('/.*$', '') | regex_replace('[.]$', '') }}
+
+# The host the editor is served at: the custom domain once Azure reports it Ready, otherwise the
+# default host name read with az staticwebapp show after the deploy. Empty while the site
+# doesn't exist.
+recipepicker_editor_host: >-
+  {{ recipepicker_editor_domain if recipepicker_editor_domain_ready | default(false) | bool
+     else recipepicker_editor_hostname | default('') }}
+recipepicker_editor_url: >-
+  {{ 'https://' ~ recipepicker_editor_host if recipepicker_editor_host | length > 0 else '' }}
+
+# Secrets the editor needs, by vault variable name.
+recipepicker_editor_required_secrets:
+  recipepicker_editor_github_token: "{{ recipepicker_editor_github_token | default('') }}"
+
+# Environment variables infra/main.bicepparam reads, as infra/prime.sh exports them. Empty values
+# are left out, so main.bicepparam uses its default.
+recipepicker_editor_bicep_environment: >-
+  {{ {
+       'AZURE_STATIC_WEB_APP': recipepicker_editor_app_name,
+       'AZURE_LOCATION': recipepicker_editor_location,
+       'AZURE_DEPLOY_OBJECT_ID': recipepicker_editor_deploy_object_id
+     } | dict2items | rejectattr('value', 'equalto', '') | items2dict }}
+
+# The Static Web App's app settings, as infra/prime.sh sets them. The whole list replaces the
+# current one on every run; optional settings that are empty are left out.
+recipepicker_editor_app_settings: >-
+  {{ {
+       'RECIPEBOX_AUTH': 'swa',
+       'RECIPEBOX_GITHUB_REPO': recipepicker_editor_github_repo,
+       'RECIPEBOX_GITHUB_TOKEN': recipepicker_editor_github_token | default(''),
+       'RECIPEBOX_BASE_URL': recipepicker_editor_url,
+       'RECIPEBOX_PUBLIC_URL': recipepicker_editor_effective_public_url | default(''),
+       'RECIPEBOX_TITLE': recipepicker_editor_site_title,
+       'RECIPEBOX_AUTH_PROVIDERS': recipepicker_editor_auth_providers,
+       'RECIPEBOX_ADMIN_ROLE': recipepicker_editor_admin_role,
+       'RECIPEBOX_GITHUB_BRANCH': recipepicker_editor_github_branch,
+       'RECIPEBOX_GITHUB_DRAFTS_BRANCH': recipepicker_editor_github_drafts_branch,
+       'RECIPEBOX_GITHUB_PATH': recipepicker_editor_github_path,
+       'RECIPEBOX_API_TOKEN': recipepicker_editor_api_token | default('')
+     } | dict2items | rejectattr('value', 'equalto', '') | items2dict }}
+
+# The GitHub Actions code deploy identity, as in infra/prime.sh.
+recipepicker_editor_identities:
+  - key: deploy
+    name: "{{ recipepicker_editor_deploy_app_name }}"
+    environment: "{{ recipepicker_editor_github_environment }}"
+recipepicker_editor_github_environments:
+  - "{{ recipepicker_editor_github_environment }}"
+
+# Filled in by deploy_identity.yml; empty in check mode for an identity that doesn't exist yet.
+recipepicker_editor_deploy_client_id: "{{ recipepicker_editor_identity_ids.deploy.client_id | default('') }}"
+recipepicker_editor_deploy_object_id: "{{ recipepicker_editor_identity_ids.deploy.object_id | default('') }}"
+
+# Actions variables the repository's workflows read: the same ones infra/prime.sh sets. Empty
+# values aren't set.
+recipepicker_editor_github_variables:
+  AZURE_STATIC_WEB_APP: "{{ recipepicker_editor_app_name }}"
+  AZURE_RESOURCE_GROUP: "{{ recipepicker_editor_resource_group }}"
+  AZURE_TENANT_ID: "{{ global_azure_tenant }}"
+  AZURE_SUBSCRIPTION_ID: "{{ global_azure_subscription_id }}"
+  AZURE_CLIENT_ID: "{{ recipepicker_editor_deploy_client_id }}"
+  RECIPEBOX_EDITOR_URL: "{{ recipepicker_editor_url }}"
+  RECIPEBOX_AUTH_PROVIDERS: "{{ recipepicker_editor_auth_providers }}"

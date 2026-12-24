@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  author: Frank Refol
+  role_name: recipepicker_editor
+  description: Primes the Recipe Picker editor on Azure Static Web Apps from its Bicep template.
+  license: MIT
+  min_ansible_version: "2.9"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies:
+  - role: global

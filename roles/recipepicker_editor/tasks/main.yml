@@ -1,0 +1,433 @@
+---
+# Primes Azure and GitHub for the Recipe Box editor on Azure Static Web Apps, as infra/prime.sh
+# in the recipepicker repository does: the code deploy identity, infra/main.bicep (the Static
+# Web App), its app settings, the admin invitation and the repository's Actions variables. All
+# Azure commands run on the control node with the Azure CLI, signed in as the Ansible
+# management service principal (global_azure_sp_client_id).
+# In check mode, shows `az deployment group what-if` and what would change, and changes nothing.
+
+- name: Check required settings
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_app_name | length >= 2
+      - recipepicker_editor_app_name | length <= 40
+      - recipepicker_editor_github_repo is match('^[^/\s]+/[^/\s]+$')
+    fail_msg: >-
+      Set recipepicker_editor_app_name (the Static Web App's name, 2-40 characters) and
+      recipepicker_editor_github_repo (owner/name).
+    quiet: true
+
+- name: Check the region offers Static Web Apps
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_location in recipepicker_editor_regions
+    fail_msg: >-
+      recipepicker_editor_location is {{ recipepicker_editor_location }}, but Static Web Apps is
+      only offered in {{ recipepicker_editor_regions | join(', ') }}.
+    quiet: true
+
+- name: Check the sign-in providers
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_providers | difference(['github', 'aad']) | length == 0
+    fail_msg: >-
+      recipepicker_editor_auth_providers can list github and aad, not
+      {{ recipepicker_editor_providers | difference(['github', 'aad']) | join(', ') }}.
+    quiet: true
+
+- name: Check the custom domain
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_domain is match('^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]([a-z0-9-]*[a-z0-9])?$')
+      - recipepicker_editor_domain.split('.') | length >= 3
+    fail_msg: >-
+      {% if recipepicker_editor_domain is not match('^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]([a-z0-9-]*[a-z0-9])?$') %}recipepicker_editor_custom_domain
+      must be a host name such as edit.recipes.example.com, not {{ recipepicker_editor_custom_domain }}.
+      {% else %}recipepicker_editor_custom_domain must be a subdomain such as edit.{{ recipepicker_editor_domain }}:
+      a CNAME record can't sit at the root of a domain.{% endif %}
+    quiet: true
+  when: recipepicker_editor_domain | length > 0
+
+# Names only: the values stay hidden.
+- name: List editor secrets missing from vault.yml
+  no_log: true
+  ansible.builtin.set_fact:
+    recipepicker_editor_missing_secrets: >-
+      {{ recipepicker_editor_required_secrets | dict2items
+         | selectattr('value', 'in', ['', 'CHANGE_ME']) | map(attribute='key') | list }}
+
+- name: Check the editor's secrets are set
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_missing_secrets | length == 0
+    fail_msg: >-
+      Set {{ recipepicker_editor_missing_secrets | join(', ') }} with
+      ansible-vault edit roles/recipepicker_editor/defaults/main/vault.yml.
+      The GitHub token is a fine-grained token for {{ recipepicker_editor_github_repo }}
+      with Contents: Read and write. Every run sets the editor's app settings, this token included.
+    quiet: true
+
+- name: Find the Azure CLI
+  ansible.builtin.command: which az
+  register: recipepicker_editor_az_path
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check the Azure CLI is a Linux install
+  ansible.builtin.assert:
+    that:
+      - recipepicker_editor_az_path.rc == 0
+      - not recipepicker_editor_az_path.stdout.startswith('/mnt/')
+    fail_msg: >-
+      {% if recipepicker_editor_az_path.rc != 0 %}The Azure CLI isn't installed.
+      {% else %}az is the Windows Azure CLI ({{ recipepicker_editor_az_path.stdout }}), which can't
+      read Linux paths.{% endif %}
+      Install it with playbooks/azure/deploy_azure_cli.yml (the azure_cli_setup role).
+    quiet: true
+
+- name: Check Bicep is installed for the Azure CLI
+  ansible.builtin.command: az bicep version
+  register: recipepicker_editor_bicep_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install Bicep for the Azure CLI
+  ansible.builtin.command: az bicep install
+  changed_when: true
+  check_mode: false
+  when: recipepicker_editor_bicep_version.rc != 0
+
+# no_log keeps the secret on the command line out of the output; the next
+# task reports az's own error text instead, with the secret masked.
+- name: Login with service principal
+  no_log: true
+  ansible.builtin.command: >
+    az login --service-principal
+    --username {{ global_azure_sp_client_id }}
+    --password={{ global_azure_sp_secret | quote }}
+    --tenant {{ global_azure_tenant }}
+    -o none
+  register: recipepicker_editor_login
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Report service principal login failure
+  ansible.builtin.fail:
+    msg: >-
+      az login failed (rc={{ recipepicker_editor_login.rc }}):
+      {{ recipepicker_editor_login.stderr_lines | default([]) | first | default('no error output')
+         | replace(global_azure_sp_secret, '********') }}
+  when: recipepicker_editor_login.rc != 0
+
+- name: Select the subscription
+  ansible.builtin.command: az account set --subscription {{ global_azure_subscription_id }}
+  changed_when: false
+  check_mode: false
+
+- name: Deploy with a working folder
+  block:
+    - name: Create a working folder
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: recipepicker_editor
+      register: recipepicker_editor_tmp
+      check_mode: false
+
+    - name: Download the Bicep files from the recipepicker repository
+      ansible.builtin.git:
+        repo: "{{ recipepicker_editor_infra_repo_url }}"
+        dest: "{{ recipepicker_editor_tmp.path }}/repo"
+        version: "{{ recipepicker_editor_infra_version }}"
+        depth: 1
+        single_branch: true
+      check_mode: false
+      when: recipepicker_editor_infra_path | length == 0
+
+    - name: Set the Bicep folder
+      ansible.builtin.set_fact:
+        recipepicker_editor_infra_dir: >-
+          {{ recipepicker_editor_infra_path if recipepicker_editor_infra_path | length > 0
+             else recipepicker_editor_tmp.path ~ '/repo/infra' }}
+
+    - name: Look for main.bicepparam
+      ansible.builtin.stat:
+        path: "{{ recipepicker_editor_infra_dir }}/main.bicepparam"
+      register: recipepicker_editor_bicep_file
+
+    - name: Check main.bicepparam exists
+      ansible.builtin.assert:
+        that:
+          - recipepicker_editor_bicep_file.stat.exists
+        fail_msg: >-
+          {{ recipepicker_editor_infra_dir }}/main.bicepparam not found. Push infra/ to
+          {{ recipepicker_editor_infra_version }}, or set recipepicker_editor_infra_path to a
+          local folder that contains main.bicep and main.bicepparam.
+        quiet: true
+
+    - name: Look up the resource group
+      ansible.builtin.command: az group show --name {{ recipepicker_editor_resource_group }} -o none
+      register: recipepicker_editor_rg
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # The custom domain's DNS record is checked before anything changes, when the app exists.
+    - name: Look up the custom domain before the deploy
+      when:
+        - recipepicker_editor_domain | length > 0
+        - recipepicker_editor_rg.rc == 0
+      block:
+        - name: Look up the Static Web App's default host name
+          ansible.builtin.command: >
+            az staticwebapp show
+            --name {{ recipepicker_editor_app_name }}
+            --resource-group {{ recipepicker_editor_resource_group }}
+            --query defaultHostname -o tsv
+          register: recipepicker_editor_pre_host
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        - name: Report that the CNAME target isn't known yet
+          ansible.builtin.debug:
+            msg: >-
+              The Static Web App doesn't exist yet. The address the CNAME record for
+              {{ recipepicker_editor_domain }} must point to is shown once it's deployed.
+          when: recipepicker_editor_pre_host.stdout | default('') | trim | length == 0
+
+        - name: Look up the custom domain's status
+          ansible.builtin.include_tasks: domain_status.yml
+          when: recipepicker_editor_pre_host.stdout | default('') | trim | length > 0
+
+        - name: Check the DNS record before the deploy
+          ansible.builtin.include_tasks: domain_check.yml
+          vars:
+            recipepicker_editor_cname_target: "{{ recipepicker_editor_pre_host.stdout | trim }}"
+          when:
+            - recipepicker_editor_pre_host.stdout | default('') | trim | length > 0
+            - recipepicker_editor_domain_status != 'Ready'
+
+        - name: Stop until the DNS record exists
+          ansible.builtin.fail:
+            msg: >-
+              Add the DNS record above, wait until nslookup -type=CNAME {{ recipepicker_editor_domain }}
+              shows it, then run this again. Nothing was changed.
+          when:
+            - not ansible_check_mode
+            - recipepicker_editor_dns_rc | default(0) | int == 1
+
+        - name: Warn that a real run stops here
+          ansible.builtin.debug:
+            msg: "WARNING: a real run stops here until the record exists."
+          when:
+            - ansible_check_mode
+            - recipepicker_editor_dns_rc | default(0) | int == 1
+
+    - name: Create the resource group
+      ansible.builtin.command: >
+        az group create
+        --name {{ recipepicker_editor_resource_group }}
+        --location {{ recipepicker_editor_location }}
+        -o none
+      register: recipepicker_editor_rg_create
+      changed_when: true
+      failed_when: false
+      when: recipepicker_editor_rg.rc != 0
+
+    - name: Report resource group creation failure
+      ansible.builtin.fail:
+        msg: >-
+          Creating resource group {{ recipepicker_editor_resource_group }} failed:
+          {{ recipepicker_editor_rg_create.stderr_lines | default([]) | first | default('no error output') }}
+          The service principal needs Owner on the subscription, or create the group yourself
+          and grant it Owner there:
+          az group create --name {{ recipepicker_editor_resource_group }} --location {{ recipepicker_editor_location }};
+          az role assignment create --assignee {{ global_azure_sp_client_id }} --role Owner
+          --scope $(az group show --name {{ recipepicker_editor_resource_group }} --query id -o tsv)
+      when:
+        - recipepicker_editor_rg_create is not skipped
+        - recipepicker_editor_rg_create.rc | default(0) != 0
+
+    # The code deploy identity that .github/workflows/azure-editor.yml signs in with.
+    - name: Set up the GitHub Actions deploy identity
+      ansible.builtin.include_tasks: deploy_identity.yml
+      loop: "{{ recipepicker_editor_identities }}"
+      loop_control:
+        loop_var: recipepicker_editor_identity
+        label: "{{ recipepicker_editor_identity.name }}"
+      when: recipepicker_editor_manage_deploy_identity | bool
+
+    # main.bicepparam reads its parameters from environment variables, so the role and the
+    # priming scripts deploy the same template the same way.
+    - name: Preview the changes
+      ansible.builtin.command: >
+        az deployment group what-if
+        --resource-group {{ recipepicker_editor_resource_group }}
+        --name main
+        --parameters {{ recipepicker_editor_infra_dir }}/main.bicepparam
+      environment: "{{ recipepicker_editor_bicep_environment }}"
+      register: recipepicker_editor_whatif
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - ansible_check_mode
+        - recipepicker_editor_rg.rc == 0
+
+    - name: Show the preview
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Resource group ' ~ recipepicker_editor_resource_group ~ ' would be created; preview skipped.']
+             if recipepicker_editor_whatif is skipped
+             else (recipepicker_editor_whatif.stdout_lines if recipepicker_editor_whatif.rc == 0
+                   else recipepicker_editor_whatif.stderr_lines) }}
+      when: ansible_check_mode
+
+    # Named main, like the priming scripts, so az deployment group show --name main finds the
+    # latest deploy whichever ran it.
+    - name: Deploy the Static Web App
+      ansible.builtin.command: >
+        az deployment group create
+        --resource-group {{ recipepicker_editor_resource_group }}
+        --name main
+        --parameters {{ recipepicker_editor_infra_dir }}/main.bicepparam
+        -o none
+      environment: "{{ recipepicker_editor_bicep_environment }}"
+      register: recipepicker_editor_deploy
+      changed_when: true
+      failed_when: false
+
+    - name: Report deployment failure
+      ansible.builtin.fail:
+        msg: >-
+          The Bicep deployment failed: {{ recipepicker_editor_deploy.stderr | default('no error output') | trim }}
+          {% if 'roleAssignments/write' in recipepicker_editor_deploy.stderr | default('') %}
+          The service principal can't grant roles: give it Owner (or Role Based Access Control
+          Administrator) on resource group {{ recipepicker_editor_resource_group }}.
+          {% elif 'RoleAssignmentExists' in recipepicker_editor_deploy.stderr | default('') %}
+          A matching role was already granted by hand. Remove that assignment with
+          az role assignment delete, then run again.
+          {% endif %}
+      when:
+        - recipepicker_editor_deploy is not skipped
+        - recipepicker_editor_deploy.rc != 0
+
+    # Read-only, so it also runs in check mode when the site already exists.
+    - name: Look up the Static Web App
+      ansible.builtin.command: >
+        az staticwebapp show
+        --name {{ recipepicker_editor_app_name }}
+        --resource-group {{ recipepicker_editor_resource_group }}
+        --query "{defaultHostname: defaultHostname, id: id}"
+        -o json
+      register: recipepicker_editor_site
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: recipepicker_editor_rg.rc == 0 or recipepicker_editor_rg_create is changed
+
+    - name: Record the Static Web App's address
+      ansible.builtin.set_fact:
+        recipepicker_editor_hostname: "{{ (recipepicker_editor_site.stdout | from_json).defaultHostname }}"
+        recipepicker_editor_site_id: "{{ (recipepicker_editor_site.stdout | from_json).id }}"
+      when:
+        - recipepicker_editor_site is not skipped
+        - recipepicker_editor_site.rc == 0
+
+    - name: Attach the custom domain
+      when:
+        - recipepicker_editor_domain | length > 0
+        - recipepicker_editor_hostname is defined
+      block:
+        - name: Look up the custom domain's status after the deploy
+          ansible.builtin.include_tasks: domain_status.yml
+          when: recipepicker_editor_domain_status is not defined
+
+        - name: Attach the custom domain and wait until it's ready
+          ansible.builtin.include_tasks: domain_attach.yml
+
+    # Detaching is left to you.
+    - name: List the custom domains attached to the Static Web App
+      ansible.builtin.command: >
+        az staticwebapp hostname list
+        --name {{ recipepicker_editor_app_name }}
+        --resource-group {{ recipepicker_editor_resource_group }}
+        --query "[].name" -o json
+      register: recipepicker_editor_attached
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: recipepicker_editor_hostname is defined
+
+    - name: Warn about attached domains that aren't recipepicker_editor_custom_domain
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: {{ item }} is attached to {{ recipepicker_editor_app_name }} but isn't
+          recipepicker_editor_custom_domain. To detach it:
+          az staticwebapp hostname delete --name {{ recipepicker_editor_app_name }}
+          --resource-group {{ recipepicker_editor_resource_group }} --hostname {{ item }} --yes
+      loop: >-
+        {{ (recipepicker_editor_attached.stdout | from_json if recipepicker_editor_attached.rc | default(1) == 0 else [])
+           | reject('equalto', recipepicker_editor_domain) | list }}
+      when: recipepicker_editor_attached is not skipped
+
+    - name: Set the app settings and invite the admin
+      ansible.builtin.include_tasks: site_config.yml
+
+  always:
+    - name: Remove the working folder
+      ansible.builtin.file:
+        path: "{{ recipepicker_editor_tmp.path }}"
+        state: absent
+      check_mode: false
+      when: recipepicker_editor_tmp.path is defined
+
+# The repository's side: environment, variables and a first code deploy. In check mode, or
+# without gh, the values are printed instead.
+- name: Set up the GitHub repository
+  ansible.builtin.include_tasks: github.yml
+  when:
+    - recipepicker_editor_set_github_variables | bool
+    - not ansible_check_mode
+
+- name: Show the GitHub setup to do by hand
+  ansible.builtin.debug:
+    msg: >-
+      In {{ recipepicker_editor_github_repo }}: under Settings → Environments, create
+      {{ recipepicker_editor_github_environments | join(' and ') }}, limited to the main branch.
+      Under Settings → Secrets and variables → Actions → Variables, set:
+      {% for k, v in recipepicker_editor_github_variables.items() if v | length > 0 %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}.
+      Then run "Deploy editor to Azure" from the Actions tab.
+      {% if recipepicker_editor_domain | length > 0 %}If RECIPEBOX_EDITOR_URL changed, also run the Pages workflow,
+      so the site's Admin login link follows.{% endif %}
+  when: not recipepicker_editor_set_github_variables | bool or ansible_check_mode
+
+# The code comes from GitHub Actions, so on a first run the page answers only once the code
+# deploy above finishes.
+- name: Wait for the editor's login page
+  ansible.builtin.uri:
+    url: "{{ recipepicker_editor_url }}/login/"
+    status_code: 200
+  register: recipepicker_editor_login_page
+  until: recipepicker_editor_login_page.status == 200
+  retries: "{{ recipepicker_editor_validate_retries }}"
+  delay: "{{ recipepicker_editor_validate_delay }}"
+  failed_when: false
+  when:
+    - not ansible_check_mode
+    - recipepicker_editor_url | length > 0
+
+- name: Report the editor's state
+  ansible.builtin.debug:
+    msg: >-
+      {% if recipepicker_editor_login_page.status | default(0) == 200 %}The editor is up at
+      {{ recipepicker_editor_url }}/login/.
+      {% else %}The Static Web App is deployed, but {{ recipepicker_editor_url }}/login/ answered
+      {{ recipepicker_editor_login_page.status | default('nothing') }}. If the code deploy is still running or
+      was never run, see the "Deploy editor to Azure" workflow in {{ recipepicker_editor_github_repo }}.{% endif %}
+  when:
+    - not ansible_check_mode
+    - recipepicker_editor_url | length > 0

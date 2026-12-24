@@ -1,0 +1,73 @@
+---
+# defaults file for recipepicker_editor
+# Primes Azure and GitHub for the Recipe Box editor on Azure Static Web Apps (Free), as
+# infra/prime.sh in the recipepicker repository does: deploys infra/main.bicep (the Static Web
+# App), sets its app settings and invites the editor's admin. Code is deployed by that
+# repository's GitHub Actions workflow, not by this role.
+
+# Name of the Static Web App (2-40 characters). The editor is served at the generated
+# https://<something>.azurestaticapps.net address. Required.
+recipepicker_editor_app_name: "recipepicker-editor"
+recipepicker_editor_resource_group: "rg-{{ recipepicker_editor_app_name }}"
+# Region of the resource group and the Static Web App: one of centralus, eastus2, westus2,
+# westeurope, eastasia (the regions main.bicep allows).
+recipepicker_editor_location: eastus2
+recipepicker_editor_site_title: Recipe Picker
+
+# Repository the editor publishes recipes to (owner/name).
+recipepicker_editor_github_repo: t3knoid/recipepicker
+# Where recipes and drafts live in that repository.
+recipepicker_editor_github_branch: main
+recipepicker_editor_github_drafts_branch: drafts
+recipepicker_editor_github_path: recipes
+
+# The public site, where visitors who aren't signed in as admin are sent (and where Log out ends
+# up). Empty: the repository's GitHub Pages address (gh api repos/<repo>/pages), as https.
+recipepicker_editor_public_url: ""
+
+# The editor's own domain, such as edit.recipepicker.example.com: a subdomain, validated by a
+# CNAME record pointing at the Static Web App's default host name. Once Azure reports it Ready,
+# it becomes the editor's address. Removing it doesn't detach it: the role only warns.
+recipepicker_editor_custom_domain: ""
+# How long to wait for a newly attached domain to become Ready (45 x 20 s = 15 minutes).
+recipepicker_editor_domain_retries: 45
+recipepicker_editor_domain_delay: 20
+
+# Sign-in providers of the Static Web App, comma-separated: github, aad, or both. The first one
+# is used for the admin invitation.
+recipepicker_editor_auth_providers: github
+# The Static Web Apps role that may edit (RECIPEBOX_ADMIN_ROLE).
+recipepicker_editor_admin_role: admin
+# Who is invited to the admin role: a GitHub user name, or an email address for aad. Set it
+# explicitly: the role signs in as a service principal, so it can't look you up. Empty: no
+# invitation, with a warning.
+recipepicker_editor_admin_invite: ""
+
+# Where the Bicep files come from: cloned from this repository and branch, unless
+# recipepicker_editor_infra_path names a local folder that contains main.bicep.
+recipepicker_editor_infra_repo_url: "https://github.com/{{ recipepicker_editor_github_repo }}.git"
+recipepicker_editor_infra_version: main
+recipepicker_editor_infra_path: ""
+
+# The GitHub Actions code deploy identity: an app registration whose federated credential trusts
+# the azure-editor environment of the repository, with no secret. main.bicep gives it
+# Contributor on the Static Web App only, to read the deployment token. The environment name
+# must match .github/workflows/azure-editor.yml.
+recipepicker_editor_manage_deploy_identity: true
+recipepicker_editor_deploy_app_name: recipebox-deploy
+recipepicker_editor_github_environment: azure-editor
+
+# Set up the repository with the gh CLI: create the azure-editor environment (limited to main)
+# if missing, and set the Actions variables. Needs gh signed in with admin rights on the
+# repository. Off: what to set is printed. When the editor's address changes, the Pages workflow
+# is started too, so the public site's Admin login link follows.
+recipepicker_editor_set_github_variables: false
+# With the above on, start the "Deploy editor to Azure" workflow after the deploy.
+recipepicker_editor_run_code_deploy: true
+
+# Wait for <editor URL>/login/ to answer after the deploy.
+recipepicker_editor_validate_retries: 18
+recipepicker_editor_validate_delay: 10
+
+# recipepicker_editor_github_token is in vault.yml (required)
+# recipepicker_editor_api_token is in vault.yml (optional: without it the REST API is read-only)

@@ -1,0 +1,192 @@
+---
+# One GitHub Actions deploy identity: an app registration whose federated credential trusts
+# GitHub's OIDC tokens for workflow runs in one environment of the repository. It has no
+# secret. Included once per identity, with:
+#   recipepicker_editor_identity: {key: ..., name: <display name>, environment: <GitHub environment>}
+# Adds {key: {client_id, object_id}} to recipepicker_editor_identity_ids. In check mode a new
+# identity's IDs stay empty.
+# Same steps as the code deploy identity section of infra/prime.sh: keep them in step.
+
+# The subject GitHub puts in the repository's tokens. Repositories created since July 2026, and
+# older ones that opted in, use the immutable form with the owner and repository IDs
+# (repo:owner@123/name@456); others use repo:owner/name. GitHub reports the prefix it uses:
+# through gh, or without signing in for a public repository.
+- name: Read the repository's OpenID Connect subject format with gh
+  ansible.builtin.command: gh api repos/{{ recipepicker_editor_github_repo }}/actions/oidc/customization/sub
+  register: recipepicker_editor_oidc_gh
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the repository's OpenID Connect subject format from the GitHub API
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/{{ recipepicker_editor_github_repo }}/actions/oidc/customization/sub
+    headers:
+      Accept: application/vnd.github+json
+    return_content: true
+  register: recipepicker_editor_oidc_api
+  failed_when: false
+  check_mode: false
+  when: recipepicker_editor_oidc_gh.rc | default(1) != 0
+
+- name: Set the OpenID Connect subject format
+  ansible.builtin.set_fact:
+    recipepicker_editor_oidc: >-
+      {{ (recipepicker_editor_oidc_gh.stdout | from_json) if recipepicker_editor_oidc_gh.rc | default(1) == 0
+         else (recipepicker_editor_oidc_api.json | default({}) if recipepicker_editor_oidc_api.status | default(0) == 200
+               else {}) }}
+
+- name: Warn that the subject format is assumed
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: couldn't read the repository's OpenID Connect subject format from GitHub, so assuming
+      repo:{{ recipepicker_editor_github_repo }}. If the deploy fails with AADSTS700213, sign in with
+      gh auth login and run this again.
+  when: recipepicker_editor_oidc.sub_claim_prefix | default('') | length == 0
+
+- name: Warn about a customized subject claim
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the repository customizes its OpenID Connect subject claim. This role expects the default
+      claims, ending in :environment:{{ recipepicker_editor_identity.environment }}.
+  when:
+    - recipepicker_editor_oidc.sub_claim_prefix | default('') | length > 0
+    - recipepicker_editor_oidc.use_default is defined
+    - not recipepicker_editor_oidc.use_default | bool
+
+- name: Set the federated credential for {{ recipepicker_editor_identity.name }}
+  ansible.builtin.set_fact:
+    recipepicker_editor_fic_params:
+      name: github-{{ recipepicker_editor_identity.environment }}
+      issuer: https://token.actions.githubusercontent.com
+      subject: >-
+        {{ recipepicker_editor_oidc.sub_claim_prefix | default('', true)
+           or 'repo:' ~ recipepicker_editor_github_repo }}:environment:{{ recipepicker_editor_identity.environment }}
+      audiences:
+        - api://AzureADTokenExchange
+
+# An exact match: --display-name would also match names that start with this one.
+- name: Look up app registration {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - ad
+      - app
+      - list
+      - --filter=displayName eq '{{ recipepicker_editor_identity.name }}'
+      - --query=[0].appId
+      - -o
+      - tsv
+  register: recipepicker_editor_id_app
+  changed_when: false
+  check_mode: false
+
+- name: Create app registration {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - ad
+      - app
+      - create
+      - --display-name={{ recipepicker_editor_identity.name }}
+      - --sign-in-audience=AzureADMyOrg
+      - --query=appId
+      - -o
+      - tsv
+  register: recipepicker_editor_id_app_created
+  changed_when: true
+  when: recipepicker_editor_id_app.stdout | length == 0
+
+- name: Set the client ID of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.set_fact:
+    recipepicker_editor_id_client: >-
+      {{ recipepicker_editor_id_app.stdout
+         or recipepicker_editor_id_app_created.stdout | default('') }}
+
+- name: Look up the service principal of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command: az ad sp show --id {{ recipepicker_editor_id_client }} --query id -o tsv
+  register: recipepicker_editor_id_sp
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: recipepicker_editor_id_client | length > 0
+
+- name: Create the service principal of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command: az ad sp create --id {{ recipepicker_editor_id_client }} --query id -o tsv
+  register: recipepicker_editor_id_sp_created
+  changed_when: true
+  # A new app registration can take a few seconds to replicate.
+  retries: 8
+  delay: 5
+  until: recipepicker_editor_id_sp_created.rc == 0
+  when:
+    - recipepicker_editor_id_client | length > 0
+    - recipepicker_editor_id_sp.rc != 0
+
+- name: Record the IDs of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.set_fact:
+    recipepicker_editor_identity_ids: >-
+      {{ recipepicker_editor_identity_ids | default({}) | combine({
+           recipepicker_editor_identity.key: {
+             'client_id': recipepicker_editor_id_client,
+             'object_id': recipepicker_editor_id_sp.stdout | default('')
+                          or recipepicker_editor_id_sp_created.stdout | default('')
+           }
+         }) }}
+
+- name: Look up the federated credential of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - ad
+      - app
+      - federated-credential
+      - list
+      - --id={{ recipepicker_editor_id_client }}
+      - --query=[?name=='{{ recipepicker_editor_fic_params.name }}'] | [0].subject
+      - -o
+      - tsv
+  register: recipepicker_editor_id_fic
+  changed_when: false
+  check_mode: false
+  when: recipepicker_editor_id_client | length > 0
+
+- name: Create the federated credential of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - ad
+      - app
+      - federated-credential
+      - create
+      - --id={{ recipepicker_editor_id_client }}
+      - --parameters={{ recipepicker_editor_fic_params | to_json }}
+      - -o
+      - none
+  register: recipepicker_editor_id_fic_created
+  changed_when: true
+  retries: 8
+  delay: 5
+  until: recipepicker_editor_id_fic_created.rc == 0
+  when:
+    - recipepicker_editor_id_client | length > 0
+    - recipepicker_editor_id_fic.stdout | default('') | length == 0
+
+# The subject changes when the repository is renamed or moved, or switches to immutable subjects.
+- name: Update the federated credential's subject of {{ recipepicker_editor_identity.name }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - ad
+      - app
+      - federated-credential
+      - update
+      - --id={{ recipepicker_editor_id_client }}
+      - --federated-credential-id={{ recipepicker_editor_fic_params.name }}
+      - --parameters={{ recipepicker_editor_fic_params | to_json }}
+      - -o
+      - none
+  changed_when: true
+  when:
+    - recipepicker_editor_id_fic.stdout | default('') | length > 0
+    - recipepicker_editor_id_fic.stdout != recipepicker_editor_fic_params.subject

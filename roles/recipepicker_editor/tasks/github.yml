@@ -1,0 +1,96 @@
+---
+# The repository's side of priming, with the gh CLI: the azure-editor deployment environment,
+# the Actions variables, and a first code deploy. Needs gh signed in with admin rights on the
+# repository. Same as the GitHub part of infra/prime.sh: keep them in step.
+
+# Created once, limited to the main branch. An existing environment is left alone, so
+# protection rules added later, such as required reviewers, stay.
+- name: Look up the deployment environment
+  ansible.builtin.command: gh api repos/{{ recipepicker_editor_github_repo }}/environments/{{ item }} --silent
+  loop: "{{ recipepicker_editor_github_environments }}"
+  register: recipepicker_editor_gh_env
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Create the deployment environment if missing
+  ansible.builtin.command:
+    cmd: gh api --method PUT repos/{{ recipepicker_editor_github_repo }}/environments/{{ item.item }} --silent --input -
+    stdin: '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
+  loop: "{{ recipepicker_editor_gh_env.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  changed_when: true
+  when: item.rc != 0
+
+- name: Limit a new environment to the main branch
+  ansible.builtin.command: >
+    gh api --method POST
+    repos/{{ recipepicker_editor_github_repo }}/environments/{{ item.item }}/deployment-branch-policies
+    -f name=main -f type=branch --silent
+  loop: "{{ recipepicker_editor_gh_env.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  changed_when: true
+  when: item.rc != 0
+
+# The public site's Admin login link is built from RECIPEBOX_EDITOR_URL, so it's rebuilt when the
+# address changes.
+- name: Read the current editor address variable
+  ansible.builtin.command: gh variable get RECIPEBOX_EDITOR_URL --repo {{ recipepicker_editor_github_repo }}
+  register: recipepicker_editor_old_url
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set the repository's Actions variables
+  ansible.builtin.command:
+    argv:
+      - gh
+      - variable
+      - set
+      - "{{ item.key }}"
+      - --repo={{ recipepicker_editor_github_repo }}
+      - --body={{ item.value }}
+  loop: "{{ recipepicker_editor_github_variables | dict2items | rejectattr('value', 'equalto', '') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: true
+
+- name: Start the Publish recipes workflow, so the site's Admin login link follows
+  ansible.builtin.command: >
+    gh workflow run pages.yml --repo {{ recipepicker_editor_github_repo }} --ref main
+  register: recipepicker_editor_gh_pages
+  changed_when: recipepicker_editor_gh_pages.rc == 0
+  failed_when: false
+  when:
+    - recipepicker_editor_url | length > 0
+    - recipepicker_editor_url != (recipepicker_editor_old_url.stdout | default('') | trim
+                                  if recipepicker_editor_old_url.rc == 0 else '')
+
+- name: Report the Publish recipes run
+  ansible.builtin.debug:
+    msg: >-
+      {% if recipepicker_editor_gh_pages.rc == 0 %}The editor's address changed: started the Pages build, so the
+      site's Admin login link follows.{% else %}WARNING: the editor's address changed. Run the Pages workflow from
+      the Actions tab, so the site's Admin login link follows.{% endif %}
+  when: recipepicker_editor_gh_pages is not skipped
+
+- name: Start the code deploy workflow
+  ansible.builtin.command: >
+    gh workflow run azure-editor.yml --repo {{ recipepicker_editor_github_repo }} --ref main
+  register: recipepicker_editor_gh_run
+  changed_when: recipepicker_editor_gh_run.rc == 0
+  failed_when: false
+  when:
+    - recipepicker_editor_run_code_deploy | bool
+    - recipepicker_editor_url | length > 0
+
+- name: Report the code deploy
+  ansible.builtin.debug:
+    msg: >-
+      {% if recipepicker_editor_gh_run.rc == 0 %}Started "Deploy editor to Azure" in
+      {{ recipepicker_editor_github_repo }}; watch it in the Actions tab.
+      {% else %}Couldn't start "Deploy editor to Azure". Push .github/workflows/ to main, then run
+      it from the Actions tab.{% endif %}
+  when: recipepicker_editor_gh_run is not skipped

@@ -1,0 +1,31 @@
+---
+# Sets recipepicker_editor_domain_status: the custom domain's status on the Static Web App
+# (Ready, Validating, Failed, ...), or empty when it isn't attached.
+
+- name: Look up the status of {{ recipepicker_editor_domain }}
+  ansible.builtin.command:
+    argv:
+      - az
+      - staticwebapp
+      - hostname
+      - show
+      - --name={{ recipepicker_editor_app_name }}
+      - --resource-group={{ recipepicker_editor_resource_group }}
+      - --hostname={{ recipepicker_editor_domain }}
+      - --query=status
+      - -o
+      - tsv
+  register: recipepicker_editor_domain_show
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Record the status of {{ recipepicker_editor_domain }}
+  ansible.builtin.set_fact:
+    recipepicker_editor_domain_status: >-
+      {{ recipepicker_editor_domain_show.stdout | default('') | trim if recipepicker_editor_domain_show.rc == 0 else '' }}
+
+- name: Report that the custom domain is ready
+  ansible.builtin.debug:
+    msg: "{{ recipepicker_editor_domain }} is attached to {{ recipepicker_editor_app_name }} and ready."
+  when: recipepicker_editor_domain_status == 'Ready'

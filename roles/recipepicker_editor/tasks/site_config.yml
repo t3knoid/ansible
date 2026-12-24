@@ -1,0 +1,197 @@
+---
+# The Static Web App's app settings and its admin invitation, as in infra/prime.sh. Runs inside
+# the working folder block of main.yml. Needs recipepicker_editor_site_id and
+# recipepicker_editor_hostname from az staticwebapp show, and the custom domain once it's ready.
+# While the site doesn't exist (check mode on a first run), only reports what would be done.
+
+- name: Note whether the Static Web App exists
+  ansible.builtin.set_fact:
+    recipepicker_editor_site_exists: "{{ recipepicker_editor_site_id | default('') | length > 0 }}"
+
+# ── Public site ──────────────────────────────────────────────────────────────────────────
+# Where visitors who aren't signed in as admin are sent: the variable, or else the repository's
+# GitHub Pages address, as https.
+
+- name: Look up the repository's GitHub Pages address
+  ansible.builtin.command: gh api repos/{{ recipepicker_editor_github_repo }}/pages --jq .html_url
+  register: recipepicker_editor_pages
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: recipepicker_editor_public_url | length == 0
+
+- name: Set the public site's address
+  ansible.builtin.set_fact:
+    recipepicker_editor_effective_public_url: >-
+      {{ (recipepicker_editor_public_url
+          or (recipepicker_editor_pages.stdout | default('') | trim if recipepicker_editor_pages.rc | default(1) == 0 else ''))
+         | regex_replace('^http://', 'https://') | regex_replace('/+$', '') }}
+
+- name: Report the public site
+  ansible.builtin.debug:
+    msg: >-
+      {% if recipepicker_editor_effective_public_url | length > 0 %}Visitors who aren't signed in as admin go to the
+      public site, {{ recipepicker_editor_effective_public_url }}{% else %}WARNING: no public site found: set
+      recipepicker_editor_public_url, or signed-out visitors browse a copy of the site at the editor's address.{% endif %}
+
+- name: List the app setting names
+  ansible.builtin.set_fact:
+    recipepicker_editor_setting_names: "{{ recipepicker_editor_app_settings.keys() | sort | join(' ') }}"
+
+# ── App settings ─────────────────────────────────────────────────────────────────────────
+# The whole list, replaced. Sent from a file only the control node user can read, so no secret
+# is on a command line; the file is deleted right after.
+
+- name: Report the app settings that would be set
+  ansible.builtin.debug:
+    msg: "Would replace the app settings with {{ recipepicker_editor_setting_names }}"
+  when: ansible_check_mode or not recipepicker_editor_site_exists | bool
+
+- name: Replace the app settings
+  when:
+    - not ansible_check_mode
+    - recipepicker_editor_site_exists | bool
+  block:
+    - name: Write the app settings body
+      no_log: true
+      ansible.builtin.copy:
+        content: "{{ {'properties': recipepicker_editor_app_settings} | to_json }}"
+        dest: "{{ recipepicker_editor_tmp.path }}/appsettings.json"
+        mode: "0600"
+
+    - name: Send the app settings to the Static Web App
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - az
+          - rest
+          - --method
+          - put
+          - --url
+          - "https://management.azure.com{{ recipepicker_editor_site_id }}/config/appsettings?api-version=2024-04-01"
+          - --body
+          - "@{{ recipepicker_editor_tmp.path }}/appsettings.json"
+          - -o
+          - none
+      register: recipepicker_editor_appsettings
+      changed_when: true
+      failed_when: false
+
+  always:
+    - name: Delete the app settings body
+      ansible.builtin.file:
+        path: "{{ recipepicker_editor_tmp.path }}/appsettings.json"
+        state: absent
+
+# Reported outside no_log, with the token masked in case az echoes it.
+- name: Report app settings failure
+  ansible.builtin.fail:
+    msg: >-
+      Setting the app settings failed:
+      {{ recipepicker_editor_appsettings.stderr | default('no error output') | trim
+         | replace(recipepicker_editor_github_token, '********') }}
+  when:
+    - recipepicker_editor_appsettings is defined
+    - recipepicker_editor_appsettings is not skipped
+    - recipepicker_editor_appsettings.rc != 0
+
+- name: Report the app settings
+  ansible.builtin.debug:
+    msg: >-
+      Set {{ recipepicker_editor_setting_names }}.
+      {% if recipepicker_editor_api_token | default('') | length == 0 %}No recipepicker_editor_api_token:
+      the REST API stays read-only.{% endif %}
+  when:
+    - recipepicker_editor_appsettings is defined
+    - recipepicker_editor_appsettings is not skipped
+
+# ── Who may edit ─────────────────────────────────────────────────────────────────────────
+# The admin role, by invitation. Nobody has it until they accept. The lookup matches userDetails
+# or displayName: for GitHub users, the name is in displayName.
+
+# The role signs in as a service principal, so it can't look you up as prime.sh does.
+- name: Set who to invite
+  ansible.builtin.set_fact:
+    recipepicker_editor_invitee: "{{ recipepicker_editor_admin_invite | trim }}"
+
+- name: Warn that nobody will be invited
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: set recipepicker_editor_admin_invite to your {{ recipepicker_editor_provider_name }} user name
+      (an email address for aad) to be invited as the editor's admin.
+  when: recipepicker_editor_invitee | length == 0
+
+- name: Look up the invitee's roles
+  ansible.builtin.command:
+    argv:
+      - az
+      - staticwebapp
+      - users
+      - list
+      - --name={{ recipepicker_editor_app_name }}
+      - --resource-group={{ recipepicker_editor_resource_group }}
+      - --query=[?userDetails=='{{ recipepicker_editor_invitee }}' || displayName=='{{ recipepicker_editor_invitee }}'].roles
+      - -o
+      - tsv
+  register: recipepicker_editor_user_roles
+  changed_when: false
+  check_mode: false
+  when:
+    - recipepicker_editor_invitee | length > 0
+    - recipepicker_editor_site_exists | bool
+
+- name: Note whether the invitee is already admin
+  ansible.builtin.set_fact:
+    recipepicker_editor_is_admin: >-
+      {{ recipepicker_editor_admin_role in
+         (recipepicker_editor_user_roles.stdout | default('')).replace('\n', ',').split(',') | map('trim') | list }}
+  when: recipepicker_editor_user_roles is not skipped
+
+- name: Report that the invitee is already admin
+  ansible.builtin.debug:
+    msg: "{{ recipepicker_editor_invitee }} already has the {{ recipepicker_editor_admin_role }} role."
+  when: recipepicker_editor_is_admin | default(false) | bool
+
+- name: Report the invitation that would be sent
+  ansible.builtin.debug:
+    msg: >-
+      Would invite {{ recipepicker_editor_invitee }} ({{ recipepicker_editor_provider_name }}) to the
+      {{ recipepicker_editor_admin_role }} role.
+  when:
+    - recipepicker_editor_invitee | length > 0
+    - ansible_check_mode or not recipepicker_editor_site_exists | bool
+    - not recipepicker_editor_is_admin | default(false) | bool
+
+- name: Invite the editor's admin
+  ansible.builtin.command:
+    argv:
+      - az
+      - staticwebapp
+      - users
+      - invite
+      - --name={{ recipepicker_editor_app_name }}
+      - --resource-group={{ recipepicker_editor_resource_group }}
+      - --authentication-provider={{ recipepicker_editor_provider_name }}
+      - --user-details={{ recipepicker_editor_invitee }}
+      - --roles={{ recipepicker_editor_admin_role }}
+      - --domain={{ recipepicker_editor_host }}
+      - --invitation-expiration-in-hours=168
+      - --query=invitationUrl
+      - -o
+      - tsv
+  register: recipepicker_editor_invite
+  changed_when: true
+  when:
+    - recipepicker_editor_invitee | length > 0
+    - recipepicker_editor_site_exists | bool
+    - not recipepicker_editor_is_admin | default(false) | bool
+
+- name: Show the invitation link
+  ansible.builtin.debug:
+    msg: >-
+      Invited {{ recipepicker_editor_invitee }} ({{ recipepicker_editor_provider_name }}) to the
+      {{ recipepicker_editor_admin_role }} role. Open this link, signed in as {{ recipepicker_editor_invitee }},
+      within 7 days: {{ recipepicker_editor_invite.stdout | trim }}
+  when:
+    - recipepicker_editor_invite is not skipped
+    - recipepicker_editor_invite.rc == 0

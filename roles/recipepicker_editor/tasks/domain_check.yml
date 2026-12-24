@@ -1,0 +1,57 @@
+---
+# Checks that the custom domain is a CNAME for the Static Web App's default host name, as
+# check_cname in infra/prime.sh does. Included with:
+#   recipepicker_editor_cname_target: the default host name
+# Sets recipepicker_editor_dns_rc: 0 the record is right, 1 it isn't (the record to add is
+# printed), 3 no dig or nslookup on the control node (Azure checks it instead).
+
+# The name gets a final dot so the resolver doesn't append a search domain. The domain was
+# checked against a host name pattern in main.yml, so it is safe in the shell.
+- name: Look up the CNAME record of {{ recipepicker_editor_domain }}
+  ansible.builtin.shell: |
+    set -o pipefail
+    if command -v dig >/dev/null; then
+      dig +short CNAME '{{ recipepicker_editor_domain }}.' 2>/dev/null | grep -v '^;' | head -n 1 || true
+    elif command -v nslookup >/dev/null; then
+      nslookup -type=CNAME '{{ recipepicker_editor_domain }}.' 2>/dev/null | sed -n 's/.*canonical name *= *//p' | head -n 1 || true
+    else
+      exit 2
+    fi
+  args:
+    executable: /bin/bash
+  register: recipepicker_editor_cname
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Compare the CNAME record with the default host name
+  ansible.builtin.set_fact:
+    recipepicker_editor_cname_found: >-
+      {{ recipepicker_editor_cname.stdout | default('') | trim | lower | regex_replace('[.]$', '') }}
+    recipepicker_editor_dns_rc: >-
+      {{ 3 if recipepicker_editor_cname.rc == 2
+         else (0 if (recipepicker_editor_cname.stdout | default('') | trim | lower | regex_replace('[.]$', ''))
+                    == recipepicker_editor_cname_target | lower
+               else 1) }}
+
+- name: Warn that the DNS record can't be checked
+  ansible.builtin.debug:
+    msg: "WARNING: no dig or nslookup to check the DNS record, so Azure checks it instead."
+  when: recipepicker_editor_dns_rc | int == 3
+
+- name: Report the DNS record
+  ansible.builtin.debug:
+    msg: "DNS: {{ recipepicker_editor_domain }} is a CNAME for {{ recipepicker_editor_cname_target }}"
+  when: recipepicker_editor_dns_rc | int == 0
+
+- name: Show the DNS record to add
+  ansible.builtin.debug:
+    msg: >-
+      DNS: {% if recipepicker_editor_cname_found | length == 0 %}{{ recipepicker_editor_domain }} has no CNAME
+      record.{% else %}{{ recipepicker_editor_domain }} is a CNAME for {{ recipepicker_editor_cname_found }}, not
+      {{ recipepicker_editor_cname_target }}.{% endif %}
+      Add this record where the domain's DNS is hosted. Most providers want the name without the zone
+      (edit.recipes for edit.recipes.example.com). If the provider can proxy traffic (Cloudflare's orange
+      cloud), set the record to DNS only.
+      Type CNAME   Name {{ recipepicker_editor_domain }}   Target {{ recipepicker_editor_cname_target }}
+  when: recipepicker_editor_dns_rc | int == 1
