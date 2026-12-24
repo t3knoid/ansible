@@ -25,7 +25,6 @@
 | [`rproxy`](rproxy.md) | Inventory for `rproxy` hosts |
 | [`semaphore`](semaphore.md) | Inventory for `semaphore` hosts |
 | [`services`](services.md) | Inventory for `services` hosts |
-| [`synology`](synology.md) | Inventory for `synology` hosts |
 | [`tautulli`](tautulli.md) | Inventory for `tautulli` hosts |
 | [`template`](template.md) | Inventory for `template` hosts |
 | [`terraform`](terraform.md) | Inventory for `terraform` hosts |
@@ -37,7 +36,7 @@
 | Host | Inventories | Groups |
 |------|-------------|--------|
 | `ad0` | [`ad`](ad.md) | cname, dc_master, vms |
-| `ansible-0` | [`dns`](dns.md), [`ansible`](ansible.md) | azure_cli, docker, gh_cli, node_exporter, ruby, vault_clients, vms |
+| `ansible-0` | [`ansible`](ansible.md), [`dns`](dns.md) | azure_cli, docker, gh_cli, node_exporter, ruby, vault_clients, vms |
 | `ansible-1` | [`ansible`](ansible.md) | azure_cli, code_server, docker, entra_id, gh_cli, nginx, node_exporter, ruby, vms, vscode |
 | `ansible-2` | [`ansible`](ansible.md) | baremetal |
 | `books-0` | [`services`](services.md) | autofs, calibre, calibreweb, cname, entra_id, lazylibrarian, linux, vms |
@@ -58,24 +57,23 @@
 | `ombi-0` | [`magyartv`](magyartv.md), [`ombi`](ombi.md) | autofs, cname, linux, node_exporter, pgclient, python, vms |
 | `pg-0` | [`pg`](pg.md), [`ombi`](ombi.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
 | `pg-1` | [`pg`](pg.md), [`services`](services.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
-| `pg-2` | [`redmine`](redmine.md), [`pg`](pg.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
-| `pg-3` | [`semaphore`](semaphore.md), [`pg`](pg.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
+| `pg-2` | [`pg`](pg.md), [`redmine`](redmine.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
+| `pg-3` | [`pg`](pg.md), [`semaphore`](semaphore.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
 | `pg-4` | [`pg`](pg.md), [`grafana`](grafana.md) | autofs, node_exporter, pgdb, postgres_exporter, python, vms |
 | `plex-0` | [`plex`](plex.md) | autofs, baremetal, cname, docker, lamp, linux, node_exporter, plex, plex_exporter, pxe_client, python, wikipedia |
-| `prometheus-0` | [`plex`](plex.md), [`ansible`](ansible.md), [`minecraft`](minecraft.md), [`tautulli`](tautulli.md), [`semaphore`](semaphore.md), [`grafana`](grafana.md), [`prometheus`](prometheus.md), [`magyartv`](magyartv.md), [`redmine`](redmine.md), [`pg`](pg.md), [`services`](services.md), [`dns`](dns.md), [`pve`](pve.md), [`rproxy`](rproxy.md), [`ombi`](ombi.md) | alertmanager, autofs, blackbox_exporter, cname, entra_id, linux, node_exporter, prometheus, python, vms |
+| `prometheus-0` | [`magyartv`](magyartv.md), [`ombi`](ombi.md), [`rproxy`](rproxy.md), [`pg`](pg.md), [`pve`](pve.md), [`tautulli`](tautulli.md), [`minecraft`](minecraft.md), [`ansible`](ansible.md), [`grafana`](grafana.md), [`redmine`](redmine.md), [`services`](services.md), [`plex`](plex.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md), [`dns`](dns.md) | alertmanager, autofs, blackbox_exporter, cname, entra_id, linux, node_exporter, prometheus, python, vms |
 | `pve-0` | [`pve`](pve.md) | ceph_nodes, cname, pvenodes |
 | `pve-1` | [`pve`](pve.md) | ceph_nodes, pvenodes |
 | `pve-2` | [`pve`](pve.md) | ceph_nodes, cname, pvenodes, template |
-| `pxe-0` | [`plex`](plex.md), [`pxe`](pxe.md), [`dns`](dns.md) | pxe, vms |
+| `pxe-0` | [`plex`](plex.md), [`dns`](dns.md), [`pxe`](pxe.md) | pxe, vms |
 | `radarr-0` | [`services`](services.md) | autofs, cname, entra_id, linux, radarr, vms |
 | `redmine-0` | [`redmine`](redmine.md) | autofs, cname, linux, node_exporter, redmine, removable, ruby |
-| `rproxy-0` | [`plex`](plex.md), [`ad`](ad.md), [`ansible`](ansible.md), [`tautulli`](tautulli.md), [`ecube`](ecube.md), [`synology`](synology.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`truenas`](truenas.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md), [`magyartv`](magyartv.md), [`redmine`](redmine.md), [`services`](services.md), [`pve`](pve.md), [`rproxy`](rproxy.md), [`ombi`](ombi.md) | certbot, certs, cname, linux, node_exporter, oauth2_proxy, python, redis, rproxy_main, vms |
-| `rproxy-1` | [`plex`](plex.md), [`ad`](ad.md), [`ansible`](ansible.md), [`tautulli`](tautulli.md), [`ecube`](ecube.md), [`synology`](synology.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`truenas`](truenas.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md), [`magyartv`](magyartv.md), [`redmine`](redmine.md), [`services`](services.md), [`pve`](pve.md), [`rproxy`](rproxy.md), [`ombi`](ombi.md) | linux, node_exporter, python, rproxy_primary, vms |
-| `rproxy-2` | [`plex`](plex.md), [`ad`](ad.md), [`ansible`](ansible.md), [`tautulli`](tautulli.md), [`ecube`](ecube.md), [`synology`](synology.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`truenas`](truenas.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md), [`magyartv`](magyartv.md), [`redmine`](redmine.md), [`services`](services.md), [`pve`](pve.md), [`rproxy`](rproxy.md), [`ombi`](ombi.md) | linux, node_exporter, python, rproxy_secondary, vms |
+| `rproxy-0` | [`magyartv`](magyartv.md), [`ombi`](ombi.md), [`rproxy`](rproxy.md), [`pve`](pve.md), [`tautulli`](tautulli.md), [`ansible`](ansible.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`redmine`](redmine.md), [`services`](services.md), [`plex`](plex.md), [`truenas`](truenas.md), [`ad`](ad.md), [`ecube`](ecube.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md) | certbot, certs, cname, linux, node_exporter, oauth2_proxy, python, redis, rproxy_main, vms |
+| `rproxy-1` | [`magyartv`](magyartv.md), [`ombi`](ombi.md), [`rproxy`](rproxy.md), [`pve`](pve.md), [`tautulli`](tautulli.md), [`ansible`](ansible.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`redmine`](redmine.md), [`services`](services.md), [`plex`](plex.md), [`truenas`](truenas.md), [`ad`](ad.md), [`ecube`](ecube.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md) | linux, node_exporter, python, rproxy_primary, vms |
+| `rproxy-2` | [`magyartv`](magyartv.md), [`ombi`](ombi.md), [`rproxy`](rproxy.md), [`pve`](pve.md), [`tautulli`](tautulli.md), [`ansible`](ansible.md), [`jenkins`](jenkins.md), [`grafana`](grafana.md), [`redmine`](redmine.md), [`services`](services.md), [`plex`](plex.md), [`truenas`](truenas.md), [`ad`](ad.md), [`ecube`](ecube.md), [`prometheus`](prometheus.md), [`semaphore`](semaphore.md) | linux, node_exporter, python, rproxy_secondary, vms |
 | `sabnzbd-0` | [`services`](services.md) | autofs, cname, entra_id, linux, sabnzbd, vms |
 | `semaphore-0` | [`semaphore`](semaphore.md) | ansible, autofs, azure_cli, cname, entra_id, linux, nginx, node_exporter, pgclient, python, semaphore, vms |
 | `sonarr-0` | [`services`](services.md) | autofs, cname, entra_id, linux, sonarr, vms |
-| `synology-0` | [`synology`](synology.md) | cname, synology |
 | `tautulli-0` | [`tautulli`](tautulli.md) | cname, linux, node_exporter, python, vms |
 | `terraform-0` | [`terraform`](terraform.md) | vms |
 | `test-0` | [`test`](test.md) | linux, python, removable, vms |
