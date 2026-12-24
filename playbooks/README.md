@@ -23,6 +23,7 @@
 | [`aws/deploy_aws_cli.yml`](../docs/playbooks/deploy_aws_cli.md) | Deploy AWS CLI on target hosts |
 | [`azure/deploy_azure_cli.yml`](../docs/playbooks/deploy_azure_cli.md) | Deploy Azure CLI on target hosts |
 | [`azure/deploy_azure_ps.yml`](../docs/playbooks/deploy_azure_ps.md) | Deploy Azure Powershell on the Ansible control node |
+| [`azure/deploy_recipepicker_editor.yml`](../docs/playbooks/deploy_recipepicker_editor.md) | Prime the Recipe Picker editor on Azure Static Web Apps (the Static Web App, its app settings, the admin invitation and the GitHub variables) from its Bicep template Usage: ansible-playbook playbooks/azure/deploy_recipepicker_editor.yml [--check] --check previews the changes with az deployment group what-if. Runs on the control node only: every step is an az, git or gh command, so no root is needed. |
 | [`azure/entra_id_for_oauth2.yml`](../docs/playbooks/entra_id_for_oauth2.md) | Configure Entra ID applications for OAuth2 authentication |
 | [`baremetal/reboot.yml`](../docs/playbooks/reboot.md) | Reboot baremetal machines using the vms role's reboot tasks |
 | [`baremetal/shutdown.yml`](../docs/playbooks/shutdown.md) | Unconditionally shut down baremetal machine with all defaults |
