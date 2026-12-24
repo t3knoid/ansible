@@ -85,14 +85,14 @@ _No group variables defined._
 - `ansible`
 
 ### `ansible`
-- `wsl`
 - `baremetal`
+- `wsl`
 - `vms`
 
 ### `rproxy`
+- `rproxy_secondary`
 - `rproxy_primary`
 - `rproxy_main`
-- `rproxy_secondary`
 
 ### `cname`
 - `code_server`
